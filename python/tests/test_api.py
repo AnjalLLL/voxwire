@@ -8,6 +8,7 @@ from voxwire.app import app
 from voxwire.core import auth
 from voxwire.core.config import settings
 from voxwire.core.session_manager import make_token, sessions, verify_token
+from voxwire.services.pion_client import PionClient
 
 
 @pytest.fixture
@@ -92,6 +93,23 @@ def test_ws_closes_fast_when_sfu_is_down(client, monkeypatch):
     start = time.time()
     assert _ws_close_code(client, f"/ws/signaling/{s['session_id']}?token={s['token']}") == 1011
     assert time.time() - start < 5
+    assert sessions.get(s["session_id"]).status == "ended"
+
+
+def test_ws_skips_end_session_when_sfu_is_down(client, monkeypatch):
+    ended = []
+
+    async def create_session(self, session_id):
+        raise ConnectionError("unreachable")
+
+    async def end_session(self, session_id):
+        ended.append(session_id)
+
+    monkeypatch.setattr(PionClient, "create_session", create_session)
+    monkeypatch.setattr(PionClient, "end_session", end_session)
+    s = client.post("/api/session", json={}, headers=H).json()
+    assert _ws_close_code(client, f"/ws/signaling/{s['session_id']}?token={s['token']}") == 1011
+    assert ended == []
     assert sessions.get(s["session_id"]).status == "ended"
 
 
