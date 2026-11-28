@@ -47,6 +47,12 @@ def pcm16_to_ulaw(pcm: bytes) -> bytes:
     return bytes(_LIN_TO_ULAW[s + 32768] for s in array.array("h", pcm))
 
 
+def is_silent(pcm: bytes, threshold: int = 500) -> bool:
+    """True when the RMS level of mono 16-bit PCM is below `threshold` (full scale is 32767)."""
+    samples = array.array("h", pcm)
+    return not samples or sum(s * s for s in samples) < threshold * threshold * len(samples)
+
+
 def resample_pcm16(pcm: bytes, src_rate: int, dst_rate: int) -> bytes:
     """Linear-interpolation resampler for mono 16-bit PCM.
 

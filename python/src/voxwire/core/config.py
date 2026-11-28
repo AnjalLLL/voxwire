@@ -26,6 +26,7 @@ class Settings(BaseSettings):
 
     MAX_CONCURRENT_CALLS: int = 20
     MAX_CALL_SECONDS: int = 1800
+    SILENCE_TIMEOUT_SECONDS: float = 0  # hang up after this long with no audio either way; 0 = off
     SESSION_TTL_SECONDS: int = 600
     SESSION_CREATE_PER_MINUTE: int = 60
     LOG_FORMAT: str = "text"  # "text" or "json"

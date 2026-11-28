@@ -27,6 +27,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Deploy profiles: `https` (Caddy), `turn` (coturn), `monitoring` (Prometheus + Grafana).
 - Browser SDK on npm: `npm i voxwire`.
 - Docs site (MkDocs), the `examples/voice-agents` example, and `scripts/loadtest.py`.
+- `SILENCE_TIMEOUT_SECONDS`: hang up with end reason `silence` when neither side has been audible for that long (off by default).
 
 ### Changed
 - **Breaking:** the signaling WebSocket now requires a session created through `POST /api/session` and its `?token=`. Random session IDs are rejected.

@@ -1,6 +1,6 @@
 export type EndReason =
   | 'hangup' | 'server_error' | 'ended_by_api' | 'invalid_token' | 'unknown_session'
-  | 'max_duration' | 'call_limit' | 'ice_failed' | 'timeout' | 'disconnected' | 'error';
+  | 'max_duration' | 'silence' | 'call_limit' | 'ice_failed' | 'timeout' | 'disconnected' | 'error';
 
 export declare const CLOSE_REASONS: Record<number, EndReason>;
 

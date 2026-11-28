@@ -15,13 +15,14 @@ from fastapi.testclient import TestClient
 from voxwire.app import app
 from voxwire.core import auth
 from voxwire.core.config import SECRET, settings
-from voxwire.core.session_manager import Session, sessions
+from voxwire.core.session_manager import Session, make_token, sessions
 from voxwire.services import webhooks
 from voxwire.services.audio_pipeline import AudioPipeline
 from voxwire.services.gemini_client import EchoClient, GeminiLiveClient
 from voxwire.services.openai_client import OpenAIRealtimeClient
 from voxwire.services.providers import resolve_provider
 from voxwire.services.twilio_bridge import TwilioBridge, stream_twiml, valid_signature
+from voxwire.utils.audio_codec import is_silent
 
 H = {"Authorization": "Bearer k1"}
 
@@ -328,3 +329,71 @@ def test_phone_endpoints_need_config(client, monkeypatch):
     monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", "")
     assert client.post("/twilio/voice").status_code == 503
     assert client.post("/api/call", json={"to": "+15550001"}, headers=H).status_code == 503
+
+
+LOUD, QUIET = b"\x00\x20" * 160, b"\x05\x00" * 160
+
+
+def test_is_silent():
+    assert is_silent(b"") and is_silent(QUIET) and not is_silent(LOUD)
+
+
+class _SilenceCall:
+    """Transport + WebSocket: sends `chunk` every 20 ms until stopped."""
+
+    def __init__(self, chunk):
+        self.chunk, self.code = chunk, None
+
+    async def stream_audio_from_pion(self, session_id):
+        while True:
+            yield self.chunk
+            await asyncio.sleep(0.02)
+
+    async def stream_audio_to_pion(self, session_id, pcm_stream, sample_rate):
+        async for _ in pcm_stream:
+            pass
+
+    async def close(self, code=1000, reason=""):
+        self.code = code
+
+
+@pytest.mark.parametrize("chunk,timeout,hangs_up", [(QUIET, 0.2, True), (LOUD, 0.2, False), (QUIET, 0, False)])
+def test_silence_timeout(monkeypatch, chunk, timeout, hangs_up):
+    monkeypatch.setattr(settings, "SILENCE_TIMEOUT_SECONDS", timeout)
+
+    async def run():
+        call = _SilenceCall(chunk)
+        p = AudioPipeline(Session("s1", 0), call, call, ai=EchoClient())
+        task = asyncio.create_task(p.run())
+        await asyncio.sleep(0.6)
+        await p.stop()
+        await task
+        return call.code, p.silence_timed_out
+
+    assert asyncio.run(run()) == ((4409, True) if hangs_up else (None, False))
+
+
+def test_ai_audio_counts_until_it_has_played(monkeypatch):
+    monkeypatch.setattr(settings, "SILENCE_TIMEOUT_SECONDS", 10)
+
+    async def run():
+        p = AudioPipeline(Session("s1", 0), object(), None, ai=EchoClient())
+        now = asyncio.get_running_loop().time()
+        for _ in range(100):  # 1 s of 16 kHz audio, produced all at once
+            p._heard_ai(LOUD)
+        queued = p._last_sound - now
+        await p._interrupted()
+        return queued, p._last_sound - now
+
+    queued, after_interrupt = asyncio.run(run())
+    assert 0.9 < queued < 1.2 and after_interrupt < 0.2
+
+
+def test_phone_call_ends_with_reason_silence(client, monkeypatch):
+    monkeypatch.setattr(settings, "SILENCE_TIMEOUT_SECONDS", 0.2)
+    s = sessions.create(provider="echo", channel="phone")
+    with client.websocket_connect(f"/twilio/stream/{s.id}") as ws:
+        token = make_token(s.id, s.expires_at)
+        ws.send_json({"event": "start", "start": {"streamSid": "MZ1", "customParameters": {"token": token}}})
+        assert ws.receive()["code"] == 4409
+    assert s.end_reason == "silence"

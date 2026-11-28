@@ -106,6 +106,8 @@ async def media_stream(websocket: WebSocket, session_id: str):
             if pipeline.failed:
                 sessions.ai_errors_total += 1
                 reason = "ai_error"
+            elif pipeline.silence_timed_out:
+                reason = "silence"
             await pipeline.stop()
         if session and session.status == "active":
             sessions.finish(session, reason)

@@ -22,4 +22,5 @@ Media is a single audio track in each direction (Opus).
 | 4401 | missing or invalid token |
 | 4404 | unknown, expired or already-used session |
 | 4408 | `MAX_CALL_SECONDS` reached |
+| 4409 | `SILENCE_TIMEOUT_SECONDS` reached |
 | 4429 | concurrent call limit reached |

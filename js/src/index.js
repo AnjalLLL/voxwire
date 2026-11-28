@@ -14,6 +14,7 @@ export const CLOSE_REASONS = {
   4401: 'invalid_token',
   4404: 'unknown_session',
   4408: 'max_duration',
+  4409: 'silence',
   4429: 'call_limit',
 };
 

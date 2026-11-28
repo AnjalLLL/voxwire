@@ -1,10 +1,12 @@
 import asyncio
 import logging
 
+from voxwire.core.config import settings
 from voxwire.core.session_manager import Session, sessions
 from voxwire.services import webhooks
 from voxwire.services.providers import make_ai_client
 from voxwire.services.recorder import Recorder
+from voxwire.utils.audio_codec import is_silent
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,9 @@ class AudioPipeline:
         self.pion = transport
         self.ws = ws
         self.failed = False
+        self.silence_timed_out = False
+        self._last_sound = 0.0  # event loop time up to which someone was audible
+        self._ai_plays_until = 0.0
         self.ai = ai or make_ai_client(
             session.provider,
             model=session.model,
@@ -40,6 +45,10 @@ class AudioPipeline:
 
     async def _interrupted(self):
         """The caller talked over the AI. Transports that buffer audio ahead (phone) can flush it."""
+        if settings.SILENCE_TIMEOUT_SECONDS > 0:
+            now = asyncio.get_running_loop().time()
+            self._ai_plays_until = now
+            self._last_sound = min(self._last_sound, now)  # the rest of the AI's audio won't be heard
         clear = getattr(self.pion, "clear_playback", None)
         if clear:
             await clear()
@@ -54,6 +63,9 @@ class AudioPipeline:
                 asyncio.create_task(self._user_audio_loop()),
                 asyncio.create_task(self._ai_audio_loop()),
             ]
+            if settings.SILENCE_TIMEOUT_SECONDS > 0:
+                self._last_sound = asyncio.get_running_loop().time()
+                self._tasks.append(asyncio.create_task(self._silence_watchdog()))
             await asyncio.gather(*self._tasks)
         except asyncio.CancelledError:
             pass
@@ -62,11 +74,37 @@ class AudioPipeline:
             logger.error(f"[{self.session_id}] audio pipeline failed: {e}")
             await self.ws.close(code=1011)
 
+    async def _silence_watchdog(self):
+        """Hang up once neither side has been audible for SILENCE_TIMEOUT_SECONDS."""
+        loop = asyncio.get_running_loop()
+        while (left := self._last_sound + settings.SILENCE_TIMEOUT_SECONDS - loop.time()) > 0:
+            await asyncio.sleep(left)
+        self.silence_timed_out = True
+        logger.info(f"[{self.session_id}] silence timeout reached")
+        try:
+            await self.ws.close(code=4409, reason="silence timeout reached")
+        except RuntimeError:
+            pass  # the call is already closing
+
+    def _heard_user(self, pcm: bytes):
+        if settings.SILENCE_TIMEOUT_SECONDS > 0 and not is_silent(pcm):
+            self._last_sound = max(self._last_sound, asyncio.get_running_loop().time())
+
+    def _heard_ai(self, pcm: bytes):
+        """The AI makes audio faster than it plays, so count it as audible until playback would end."""
+        if settings.SILENCE_TIMEOUT_SECONDS <= 0:
+            return
+        seconds = len(pcm) / 2 / self.ai.output_rate
+        self._ai_plays_until = max(self._ai_plays_until, asyncio.get_running_loop().time()) + seconds
+        if not is_silent(pcm):
+            self._last_sound = max(self._last_sound, self._ai_plays_until)
+
     async def _user_audio_loop(self):
         """Transport -> AI: user audio (16kHz PCM)"""
         async for pcm_chunk in self.pion.stream_audio_from_pion(self.session_id):
             if self.recorder:
                 self.recorder.write("user", pcm_chunk)
+            self._heard_user(pcm_chunk)
             await self.ai.send_audio(pcm_chunk)
 
     async def _ai_audio_loop(self):
@@ -76,6 +114,7 @@ class AudioPipeline:
                 chunk = await self.ai.get_response_audio()
                 if self.recorder:
                     self.recorder.write("ai", chunk)
+                self._heard_ai(chunk)
                 yield chunk
 
         await self.pion.stream_audio_to_pion(self.session_id, chunks(), self.ai.output_rate)

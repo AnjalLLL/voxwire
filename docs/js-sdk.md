@@ -22,6 +22,6 @@ await call.ended;
 | `stream` | asks for the mic | use your own `MediaStream` (it won't be stopped on hangup) |
 | `timeoutMs` | 15000 | reject if audio isn't flowing by then |
 
-End reasons: `hangup`, `ended_by_api`, `max_duration`, `call_limit`, `invalid_token`, `unknown_session`, `server_error`, `ice_failed`, `timeout`, `disconnected`.
+End reasons: `hangup`, `ended_by_api`, `max_duration`, `silence`, `call_limit`, `invalid_token`, `unknown_session`, `server_error`, `ice_failed`, `timeout`, `disconnected`.
 
 There's a full working page in [`examples/voice-agents`](https://github.com/AnjalLLL/voxwire/tree/main/examples/voice-agents).

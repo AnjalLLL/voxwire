@@ -20,6 +20,7 @@ Set these in `.env` or as environment variables. This table is generated from `p
 | `VOXWIRE_CORS_ORIGINS` | `"*"` |  |
 | `MAX_CONCURRENT_CALLS` | `20` |  |
 | `MAX_CALL_SECONDS` | `1800` |  |
+| `SILENCE_TIMEOUT_SECONDS` | `0` | hang up after this long with no audio from either side; 0 = off |
 | `SESSION_TTL_SECONDS` | `600` |  |
 | `SESSION_CREATE_PER_MINUTE` | `60` |  |
 | `LOG_FORMAT` | `"text"` | "text" or "json" |
