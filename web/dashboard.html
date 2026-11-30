@@ -130,6 +130,16 @@
   const fmtTime = t => t ? new Date(t * 1000).toLocaleString() : '–';
   const fmtDur = s => s ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : '–';
 
+  // /api/usage lists only the days that had calls. Chart every one of the last `days` days, oldest first and
+  // today on the right, so a single busy day doesn't fill the whole card. Days are UTC dates, as the server's are.
+  function lastDays(perDay, days, now = Date.now()) {
+    const byDay = new Map(perDay.map(d => [d.day, d]));
+    return Array.from({ length: days }, (_, i) => {
+      const day = new Date(now - (days - 1 - i) * 86400000).toISOString().slice(0, 10);
+      return byDay.get(day) || { day, calls: 0, minutes: 0 };
+    });
+  }
+
   let calls = [];
 
   function renderCalls() {
@@ -148,8 +158,9 @@
       ]);
       $('sCalls').textContent = usage.calls; $('sMin').textContent = usage.minutes;
       $('sActive').textContent = usage.active_calls; $('sVer').textContent = health.version;
-      const max = Math.max(1, ...usage.per_day.map(d => d.minutes || 0));
-      $('bars').replaceChildren(...usage.per_day.map(d => {
+      const perDay = lastDays(usage.per_day, usage.days || 30);
+      const max = Math.max(1, ...perDay.map(d => d.minutes || 0));
+      $('bars').replaceChildren(...perDay.map(d => {
         const b = el('i'); b.style.height = (100 * (d.minutes || 0) / max) + '%'; b.title = `${d.day}: ${d.minutes} min, ${d.calls} calls`; return b;
       }));
       calls = [...list.active, ...list.recent];

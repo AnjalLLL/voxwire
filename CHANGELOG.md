@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- Dashboard: the minutes-per-day chart now shows a bar for each of the last 30 days, with 0 for days without calls and today on the right. Before, it drew only the days that had calls, so a single day filled the whole card.
+
 ## [0.3.0] - 2026-11-29
 
 ### Added
