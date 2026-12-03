@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- Landing page: the hero keeps its side padding on phones. `.hero` set the `padding` shorthand, which reset the left and right padding from `.wrap` to 0, so the text, buttons and install box touched the screen edge.
 - Dashboard: the minutes-per-day chart now shows a bar for each of the last 30 days, with 0 for days without calls and today on the right. Before, it drew only the days that had calls, so a single day filled the whole card.
 
 ## [0.3.0] - 2026-11-29
