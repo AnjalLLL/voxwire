@@ -12,7 +12,27 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - `max_seconds` per session, a lower call limit than `MAX_CALL_SECONDS`, for web and phone calls.
 - `tool_timeout_seconds` per session (default 10, max 120).
 - The browser gets a `recording` message when the call is recorded (`call.on('recording', fn)`), so the UI can show an indicator.
-- SFU: the UDP port range is set by `PION_UDP_PORT_MIN` / `PION_UDP_PORT_MAX`, and the SFU reads `STUN_SERVER` and `TURN_*` instead of always using Google STUN.
+- **Rooms**: people talking to each other. `POST /api/room`, `GET /api/rooms` (filter by metadata), `GET` / `DELETE /api/room/{id}`, and signed room passes from `POST /api/room/{id}/token` with `identity`, `can_publish`, `can_subscribe`, `is_moderator` and `ttl_seconds`. The SFU enforces the permissions. Joining again with the same identity replaces the first connection.
+- The SFU forwards each participant's Opus RTP to the others without decoding it, as one track per speaker, labelled with the speaker's identity.
+- Room signaling (protocol version 1): a publish and a subscribe peer connection per participant, server offers when tracks come and go (no reconnecting), and trickle ICE both ways. Events: `participant_joined`, `participant_left`, `track_published`, `track_unpublished`, `muted`, `unmuted`, `active_speakers` (from the RTP audio-level extension), `connection_quality`.
+- Moderation: mute (enforced by the SFU) and remove, from the REST API or a moderator's browser. A removed participant's pass stops working for that room.
+- Room webhooks: `room.started`, `room.ended`, `participant.joined`, `participant.left` (with `duration_seconds`).
+- Limits: `max_participants` per room (close 4430), `MAX_ROOM_PARTICIPANTS` across the server (close 4431), and `empty_timeout_seconds` / `ROOM_EMPTY_TIMEOUT_SECONDS`.
+- Video: cameras (VP8 or H.264) with simulcast. Each viewer picks `high` / `medium` / `low` / `off` per track. Also screen share as a second video track. The SFU requests keyframes for new or switching viewers and answers NACKs.
+- AI agent in a room: `POST /api/room/{id}/agent`. The SFU mixes the voices the agent hears (push-to-talk or everyone) for the AI, and everyone hears the reply as a normal track. Captions name who spoke.
+- JS SDK: `joinRoom()` with participants, a track per speaker, camera, screen share, video quality, moderation, push-to-talk, and automatic reconnect. TypeScript types included.
+- Python SDK: `create_room`, `room_token`, `list_rooms`, `get_room`, `end_room`, `mute_participant`, `remove_participant`, `add_agent`, `remove_agent`, `update_session`.
+- `PATCH /api/session/{id}`: add context for the AI mid-call, or merge metadata.
+- The call token can be sent as the first WebSocket message (`{"type": "auth"}`, or `connect(url, { token })`) instead of in the URL.
+- Scoped API keys: `VOXWIRE_API_KEYS=key:organizationId=o1` stamps and enforces that metadata value.
+- Several SFUs: `PION_GRPC_URL` takes a comma-separated list. Each room or call is pinned to the least busy one.
+- `/metrics`: rooms, room participants, and per-SFU packets, packet loss, bytes and jitter.
+- The SFU reads `STUN_SERVER` and `TURN_*` instead of always using Google STUN. `TURN_URL` can list several URLs.
+
+### Changed
+- The SFU uses Pion v4 and puts all media on one UDP port (`PION_UDP_PORT`, default 5000) instead of one port per call in 5000–5100. `PION_TCP_PORT` adds ICE over TCP. **Publish port 5000 UDP (and TCP)** instead of the old range. The compose files are updated.
+- The SFU reuses one resampler per call for the AI's audio instead of building one per chunk.
+- SFU builds use the committed `go.sum` instead of fetching the latest Opus binding.
 
 ### Fixed
 - Dashboard: the minutes-per-day chart now shows a bar for each of the last 30 days, with 0 for days without calls and today on the right. Before, it drew only the days that had calls, so a single day filled the whole card.

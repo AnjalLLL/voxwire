@@ -41,6 +41,11 @@ class Session:
     started_at: Optional[float] = None
     ended_at: Optional[float] = None
     ws: Any = None  # live WebSocket while active, so DELETE can hang up
+    pipeline: Any = None  # live AudioPipeline, so PATCH can add context
+    sfu_url: Optional[str] = None
+    room_id: Optional[str] = None  # set for an AI agent inside a room
+    agent_identity: Optional[str] = None
+    speaker: Optional[str] = None  # room agents: who the AI is hearing now
     _finalized: int = 0  # transcript lines already sent to the browser as final
 
     @property
@@ -91,11 +96,16 @@ def _send(ws, msg: dict) -> None:
 def _push_transcript(s: Session) -> None:
     """Live captions: earlier lines go out once as final, the line being spoken as final: false."""
     while s._finalized < len(s.transcript) - 1:
-        line = s.transcript[s._finalized]
-        _send(s.ws, {"type": "transcript", "role": line["role"], "text": line["text"], "final": True})
+        _send(s.ws, _caption(s.transcript[s._finalized], True))
         s._finalized += 1
-    last = s.transcript[-1]
-    _send(s.ws, {"type": "transcript", "role": last["role"], "text": last["text"], "final": False})
+    _send(s.ws, _caption(s.transcript[-1], False))
+
+
+def _caption(line: dict, final: bool) -> dict:
+    msg = {"type": "transcript", "role": line["role"], "text": line["text"], "final": final}
+    if "identity" in line:
+        msg["identity"] = line["identity"]
+    return msg
 
 
 class SessionManager:
@@ -132,12 +142,17 @@ class SessionManager:
 
     def add_transcript(self, s: Session, role: str, text: str) -> None:
         """Providers stream text in fragments; merge consecutive fragments from the same speaker."""
-        if s.transcript and s.transcript[-1]["role"] == role:
-            s.transcript[-1]["text"] += text
+        identity = (s.speaker if role == "user" else s.agent_identity) if s.room_id else None
+        last = s.transcript[-1] if s.transcript else None
+        if last and last["role"] == role and last.get("identity") == identity:
+            last["text"] += text
         else:
             t = round(time.time() - (s.started_at or time.time()), 1)
-            s.transcript.append({"role": role, "text": text, "t": t})
-        if s.ws is not None and s.channel == "webrtc":
+            line = {"role": role, "text": text, "t": t}
+            if identity:
+                line["identity"] = identity
+            s.transcript.append(line)
+        if s.ws is not None and s.channel in ("webrtc", "room"):
             _push_transcript(s)
 
     def finish(self, s: Session, reason: str = "hangup") -> None:

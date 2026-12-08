@@ -112,3 +112,12 @@ test('transcript and recording messages become events', async () => {
     { active: true },
   ]);
 });
+
+test('opts.token goes in the first message, not the URL', async () => {
+  const p = connect('ws://x/ws/signaling/s1', { ...env(), token: 'tok' });
+  await tick();
+  assert.deepEqual(FakeWS.last.sent[0], { type: 'auth', token: 'tok' });
+  assert.equal(FakeWS.last.sent[1].type, 'offer');
+  FakePC.last.setIce('connected');
+  (await p).hangup();
+});

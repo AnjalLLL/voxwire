@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from voxwire.core.auth import rate_limit, require_api_key
+from voxwire.core.auth import apply_scope, rate_limit, require_api_key
 from voxwire.core.config import settings
 from voxwire.core import store
 from voxwire.core.ice_config import get_ice_config
@@ -66,6 +66,7 @@ def new_session(req: SessionCreate, key: str, channel: str = "webrtc"):
         raise HTTPException(422, "tools need a tool_webhook_url")
     if req.record and not settings.RECORDINGS_DIR:
         raise HTTPException(422, "recording is disabled on this server (set RECORDINGS_DIR)")
+    req.metadata = apply_scope(key, req.metadata)
     fields = req.model_dump(exclude={"ttl_seconds"})
     fields["tools"] = [t.model_dump() for t in req.tools]
     fields["webhook_url"] = req.webhook_url or settings.WEBHOOK_URL or None
@@ -132,6 +133,28 @@ async def get_recording(session_id: str, side: Literal["user", "ai"], key: str =
     if not path or not path.exists():
         raise HTTPException(404, "no recording")
     return FileResponse(path, media_type="audio/wav")
+
+
+class SessionUpdate(BaseModel):
+    context: Optional[str] = Field(default=None, max_length=20_000)  # told to the AI mid-call
+    metadata: Optional[dict] = None  # merged into the session's metadata
+
+
+@router.patch("/session/{session_id}")
+async def update_session(session_id: str, req: SessionUpdate, key: str = Depends(require_api_key)):
+    s = _live(session_id, key)
+    if not s or s.status == "ended":
+        raise HTTPException(404, "session not found or already ended")
+    if req.context:
+        if s.status != "active" or not s.pipeline:
+            raise HTTPException(409, "context can only be added during the call")
+        try:
+            await s.pipeline.ai.add_context(req.context)
+        except Exception as e:
+            raise HTTPException(502, f"the AI provider refused the update: {e}")
+    if req.metadata:
+        s.metadata = apply_scope(key, {**s.metadata, **req.metadata})
+    return s.public()
 
 
 @router.delete("/session/{session_id}")

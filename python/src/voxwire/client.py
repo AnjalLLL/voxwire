@@ -67,6 +67,50 @@ class VoxwireClient:
         {"organizationId": "o1"}."""
         return self._request("GET", f"/api/usage?days={int(days)}{_meta_query(metadata)}")
 
+    def update_session(self, session_id: str, context: Optional[str] = None, metadata: Optional[dict] = None) -> dict:
+        """Tell the AI something mid-call (`context`), or merge `metadata` into the session."""
+        return self._request("PATCH", f"/api/session/{session_id}", {"context": context, "metadata": metadata})
+
+    # ---- rooms ----
+
+    def create_room(self, name: Optional[str] = None, **options) -> dict:
+        """A room people join to talk to each other. options: max_participants, metadata, webhook_url,
+        empty_timeout_seconds."""
+        return self._request("POST", "/api/room", {"name": name, **options})
+
+    def get_room(self, room_id: str) -> dict:
+        return self._request("GET", f"/api/room/{room_id}")
+
+    def list_rooms(self, metadata: Optional[dict] = None) -> list[dict]:
+        return self._request("GET", f"/api/rooms?{_meta_query(metadata).lstrip('&')}")["rooms"]
+
+    def end_room(self, room_id: str) -> dict:
+        return self._request("DELETE", f"/api/room/{room_id}")
+
+    def room_token(self, room_id: str, identity: str, **options) -> dict:
+        """A pass for one person. options: name, can_publish, can_subscribe, is_moderator, ttl_seconds, metadata.
+
+        Returns `token` and `signaling_url`; give both to the browser's joinRoom().
+        """
+        res = self._request("POST", f"/api/room/{room_id}/token", {"identity": identity, **options})
+        scheme, _, host = self.base_url.partition("://")
+        res["signaling_url"] = ("wss://" if scheme == "https" else "ws://") + host + res["signaling_path"]
+        return res
+
+    def mute_participant(self, room_id: str, identity: str, muted: bool = True) -> dict:
+        return self._request("POST", f"/api/room/{room_id}/participants/{quote(identity)}/mute", {"muted": muted})
+
+    def remove_participant(self, room_id: str, identity: str) -> dict:
+        return self._request("POST", f"/api/room/{room_id}/participants/{quote(identity)}/remove", {})
+
+    def add_agent(self, room_id: str, system_prompt: Optional[str] = None, **options) -> dict:
+        """Put an AI in the room. options: identity, name, listen ("push_to_talk" or "always"), and the
+        create_session options (provider, voice, language, tools, tool_webhook_url, ...)."""
+        return self._request("POST", f"/api/room/{room_id}/agent", {"system_prompt": system_prompt, **options})
+
+    def remove_agent(self, room_id: str) -> dict:
+        return self._request("DELETE", f"/api/room/{room_id}/agent")
+
     def signaling_url(self, session_id: str, token: Optional[str] = None) -> str:
         scheme, _, host = self.base_url.partition("://")
         ws = ("wss://" if scheme == "https" else "ws://") + host

@@ -18,23 +18,17 @@ ENV PATH="$PATH:$(go env GOPATH)/bin"
 
 WORKDIR /app
 
-# Copy go.mod first
-COPY go.mod ./
+# Dependencies first (pinned by go.sum), so they cache between builds
+COPY go.mod go.sum ./
 RUN go mod download
 
 # Copy the entire project
 COPY . .
 
-# Stubs must exist before `go mod tidy`, or it tries to fetch the proto package from GitHub
 # Generate gRPC stubs into the correct directory
 RUN protoc --go_out=. --go_opt=paths=source_relative \
     --go-grpc_out=. --go-grpc_opt=paths=source_relative \
     grpc/proto/sfu.proto
-
-# Explicitly fetch compatible dependencies and sync
-RUN go get github.com/hraban/opus@latest
-RUN go mod tidy && go mod download
-
 
 # Build the application
 RUN go vet ./... && go test ./... && go build -o pion-sfu .
@@ -45,5 +39,5 @@ RUN apk add --no-cache opus opusfile
 
 WORKDIR /app
 COPY --from=builder /app/pion-sfu .
-EXPOSE 50051 8080
+EXPOSE 50051 5000/udp 5000/tcp
 CMD ["./pion-sfu"]

@@ -64,6 +64,16 @@ class SFUServiceStub:
                 request_serializer=sfu__pb2.SessionID.SerializeToString,
                 response_deserializer=sfu__pb2.Empty.FromString,
                 _registered_method=True)
+        self.RoomSignal = channel.stream_stream(
+                '/sfu.SFUService/RoomSignal',
+                request_serializer=sfu__pb2.Json.SerializeToString,
+                response_deserializer=sfu__pb2.Json.FromString,
+                _registered_method=True)
+        self.RoomControl = channel.unary_unary(
+                '/sfu.SFUService/RoomControl',
+                request_serializer=sfu__pb2.Json.SerializeToString,
+                response_deserializer=sfu__pb2.Json.FromString,
+                _registered_method=True)
 
 
 class SFUServiceServicer:
@@ -107,6 +117,21 @@ class SFUServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def RoomSignal(self, request_iterator, context):
+        """Rooms. One stream per participant: the first message is the join
+        {"type":"join","room","identity","can_publish","can_subscribe","muted"}, then signaling JSON both ways.
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RoomControl(self, request, context):
+        """{"action": "server_mute" | "add_agent" | "agent_listen" | "stats", ...} -> JSON result
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_SFUServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -139,6 +164,16 @@ def add_SFUServiceServicer_to_server(servicer, server):
                     servicer.EndSession,
                     request_deserializer=sfu__pb2.SessionID.FromString,
                     response_serializer=sfu__pb2.Empty.SerializeToString,
+            ),
+            'RoomSignal': grpc.stream_stream_rpc_method_handler(
+                    servicer.RoomSignal,
+                    request_deserializer=sfu__pb2.Json.FromString,
+                    response_serializer=sfu__pb2.Json.SerializeToString,
+            ),
+            'RoomControl': grpc.unary_unary_rpc_method_handler(
+                    servicer.RoomControl,
+                    request_deserializer=sfu__pb2.Json.FromString,
+                    response_serializer=sfu__pb2.Json.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -303,6 +338,60 @@ class SFUService:
             '/sfu.SFUService/EndSession',
             sfu__pb2.SessionID.SerializeToString,
             sfu__pb2.Empty.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RoomSignal(request_iterator,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.stream_stream(
+            request_iterator,
+            target,
+            '/sfu.SFUService/RoomSignal',
+            sfu__pb2.Json.SerializeToString,
+            sfu__pb2.Json.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RoomControl(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/sfu.SFUService/RoomControl',
+            sfu__pb2.Json.SerializeToString,
+            sfu__pb2.Json.FromString,
             options,
             channel_credentials,
             insecure,

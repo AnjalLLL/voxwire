@@ -12,8 +12,8 @@ func TestICEServersFromEnv(t *testing.T) {
 	if len(s) != 2 || s[0].URLs[0] != "stun:example.com:3478" || len(s[1].URLs) != 2 || s[1].Username != "u" {
 		t.Fatalf("unexpected ICE servers: %+v", s)
 	}
-	t.Setenv("PION_UDP_PORT_MAX", "6000")
-	if envPort("PION_UDP_PORT_MAX", 5100) != 6000 || envPort("PION_UDP_PORT_MIN", 5000) != 5000 {
+	t.Setenv("PION_TCP_PORT", "6000")
+	if envInt("PION_TCP_PORT", 0) != 6000 || envInt("PION_UDP_PORT_UNSET", 5000) != 5000 {
 		t.Fatal("port env not read")
 	}
 }

@@ -72,6 +72,7 @@ export class Call {
  * @param {object} [opts]
  * @param {RTCIceServer[]} [opts.iceServers]  session.ice_servers from your backend
  * @param {MediaStream} [opts.stream]  your own mic stream; otherwise one is requested
+ * @param {string} [opts.token]  session.token, sent in the first message instead of the URL (Voxwire >= 0.4)
  * @param {number} [opts.timeoutMs=15000]
  */
 export function connect(signalingUrl, opts = {}) {
@@ -113,6 +114,7 @@ export function connect(signalingUrl, opts = {}) {
 
     ws.onopen = async () => {
       try {
+        if (opts.token) ws.send(JSON.stringify({ type: 'auth', token: opts.token })); // keeps it out of the URL
         const offer = await pc.createOffer();
         await pc.setLocalDescription(offer);
         ws.send(JSON.stringify({ type: 'offer', sdp: offer.sdp }));
@@ -133,3 +135,5 @@ export function connect(signalingUrl, opts = {}) {
     return ready;
   })();
 }
+
+export { joinRoom, Room, ROOM_CLOSE_REASONS, PROTOCOL } from './room.js';

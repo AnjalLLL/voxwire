@@ -35,7 +35,113 @@ export interface ConnectOptions {
   /** Use your own microphone stream instead of requesting one. */
   stream?: MediaStream;
   timeoutMs?: number;
+  /** session.token, sent in the first message instead of the URL (needs Voxwire >= 0.4). */
+  token?: string;
 }
 
 /** Start a call; resolves once media is flowing. */
 export declare function connect(signalingUrl: string, opts?: ConnectOptions): Promise<Call>;
+
+// ---- Rooms ----
+
+export declare const PROTOCOL: 1;
+
+export type RoomEndReason =
+  | 'left' | 'server_error' | 'room_ended' | 'replaced' | 'unsupported_protocol' | 'invalid_token'
+  | 'removed' | 'unknown_room' | 'room_full' | 'server_full' | 'timeout' | 'ice_failed' | 'disconnected';
+
+export declare const ROOM_CLOSE_REASONS: Record<number, RoomEndReason>;
+
+export type TrackSource = 'microphone' | 'camera' | 'screen' | 'agent';
+export type VideoQuality = 'high' | 'medium' | 'low' | 'off';
+export type ConnectionQuality = 'excellent' | 'good' | 'poor' | 'lost';
+
+export interface RemoteTrack {
+  identity: string;
+  track: MediaStreamTrack;
+  kind: 'audio' | 'video';
+  source: TrackSource;
+  trackSid: string;
+}
+
+export interface RemoteParticipant {
+  identity: string;
+  name: string;
+  metadata: Record<string, unknown>;
+  isAgent: boolean;
+  isModerator: boolean;
+  muted: boolean;
+  mutedByModerator: boolean;
+  audioTrack: MediaStreamTrack | null;
+  videoTrack: MediaStreamTrack | null;
+  screenTrack: MediaStreamTrack | null;
+  tracks: Map<string, RemoteTrack>;
+}
+
+export interface RoomEvents {
+  participant_joined: RemoteParticipant;
+  participant_left: { identity: string };
+  /** One MediaStreamTrack per speaker, labelled with who it is. */
+  track: RemoteTrack;
+  track_unpublished: { identity: string; trackSid: string; kind: 'audio' | 'video'; source: TrackSource };
+  muted: { identity: string; by: string };
+  unmuted: { identity: string; by: string };
+  /** Loudest first. */
+  active_speakers: string[];
+  connection_quality: Record<string, ConnectionQuality>;
+  /** Captions from the room's AI agent; `identity` names who spoke. */
+  transcript: { role: 'user' | 'ai'; identity?: string; text: string; final: boolean };
+  reconnecting: { reason: string };
+  reconnected: {};
+  disconnected: { reason: RoomEndReason; code?: number };
+  removed: {};
+  room_ended: {};
+  error: Error;
+}
+
+export declare class Room {
+  readonly state: 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+  readonly identity: string;
+  readonly roomId: string;
+  readonly participants: Map<string, RemoteParticipant>;
+  readonly localStream: MediaStream | null;
+  readonly cameraTrack: MediaStreamTrack | null;
+  readonly screenTrack: MediaStreamTrack | null;
+  readonly muted: boolean;
+  readonly mutedByModerator: boolean;
+  on<K extends keyof RoomEvents>(event: K, fn: (data: RoomEvents[K]) => void): () => void;
+  /** Toggles with no argument. Returns the new muted state. */
+  mute(muted?: boolean): boolean;
+  enableCamera(on?: boolean): Promise<void>;
+  shareScreen(on?: boolean): Promise<void>;
+  /** What you receive for one video track; 'off' pauses it. */
+  setVideoQuality(trackSid: string, quality: VideoQuality): void;
+  /** Push-to-talk to the room's AI agent. */
+  talkToAgent(active: boolean): void;
+  /** Moderators only. */
+  muteParticipant(identity: string, muted?: boolean): void;
+  removeParticipant(identity: string): void;
+  leave(): void;
+}
+
+export interface JoinRoomOptions {
+  /** The room pass from your backend (POST /api/room/{id}/token). */
+  token: string;
+  iceServers?: RTCIceServer[];
+  /** Publish your microphone when the pass allows it. Default true. */
+  audio?: boolean;
+  /** Publish your camera. Default false. */
+  video?: boolean;
+  videoConstraints?: MediaTrackConstraints;
+  stream?: MediaStream;
+  /** Send three camera qualities. Default true. */
+  simulcast?: boolean;
+  defaultVideoQuality?: Exclude<VideoQuality, 'off'>;
+  /** Rejoin after a network drop. Default true. */
+  reconnect?: boolean;
+  reconnectAttempts?: number;
+  timeoutMs?: number;
+}
+
+/** Join a room; resolves once you are in. */
+export declare function joinRoom(signalingUrl: string, opts: JoinRoomOptions): Promise<Room>;

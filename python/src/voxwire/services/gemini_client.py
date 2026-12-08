@@ -107,6 +107,11 @@ class GeminiLiveClient:
     async def get_response_audio(self) -> bytes:
         return await self._response_queue.get()
 
+    async def add_context(self, text: str):
+        """Mid-call context (e.g. the page the student opened). Doesn't start a reply on its own."""
+        await self.session.send_client_content(
+            turns=types.Content(role="user", parts=[types.Part(text=f"[Context update] {text}")]), turn_complete=False)
+
     async def close(self):
         if self._recv_task:
             self._recv_task.cancel()
@@ -130,6 +135,9 @@ class EchoClient:
 
     async def get_response_audio(self) -> bytes:
         return await self._queue.get()
+
+    async def add_context(self, text: str):
+        pass
 
     async def close(self):
         pass

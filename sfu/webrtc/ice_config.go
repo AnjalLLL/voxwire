@@ -1,7 +1,7 @@
 package webrtcconfig
 
 import (
-	"github.com/pion/webrtc/v3"
+	"github.com/pion/webrtc/v4"
 )
 
 func GetDefaultConfiguration() webrtc.Configuration {

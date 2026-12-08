@@ -4,7 +4,7 @@
 [![PyPI](https://img.shields.io/pypi/v/voxwire)](https://pypi.org/project/voxwire/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Open-source, self-hostable real-time voice AI calls over WebRTC. A browser joins a call, and Voxwire streams its audio through a Pion SFU to the Gemini Live API and back.
+Open-source, self-hostable real-time voice and video over WebRTC. Use it for one-to-one calls with an AI (Gemini Live or OpenAI Realtime), for rooms where people talk to each other with voice, camera and screen share, or for both at once with an AI agent inside a room.
 
 You can use it in three ways:
 
@@ -12,10 +12,10 @@ You can use it in three ways:
 |---|---|
 | Run the whole stack yourself | Docker images: [`deploy/docker-compose.yml`](deploy/docker-compose.yml) |
 | Create calls from your own backend | `pip install voxwire`, then `VoxwireClient` |
-| Connect from the browser | `npm i voxwire`, then `connect(signalingUrl)` |
+| Connect from the browser | `npm i voxwire`, then `connect(signalingUrl)` or `joinRoom(signalingUrl, { token })` |
 | Hack on or embed the server | `pip install "voxwire[server]"`, then `voxwire serve` |
 
-**Features:** Gemini Live or OpenAI Realtime · tool calling through signed webhooks · transcripts and recordings · call events · phone calls through Twilio · call log, usage numbers and a dashboard · API keys, call tokens and limits · TURN, HTTPS and monitoring deploy profiles.
+**Features:** Gemini Live or OpenAI Realtime · rooms with per-speaker tracks, simulcast video, screen share, moderation and an optional AI agent · tool calling through signed webhooks · transcripts and recordings · call events · phone calls through Twilio · call log, usage numbers and a dashboard · API keys, call tokens and limits · TURN, HTTPS and monitoring deploy profiles.
 
 📖 **Docs:** https://anjallll.github.io/voxwire/ · 🧪 **Example:** [`examples/voice-agents`](examples/voice-agents)
 
@@ -30,7 +30,7 @@ Browser ──WebRTC/Opus──▶ SFU (Go, Pion) ──gRPC PCM 16k──▶ Se
 | Directory | What it is | Published as |
 |---|---|---|
 | [`python/`](python) | Signaling server, audio pipeline, Python client + CLI | PyPI `voxwire`, image `ghcr.io/anjallll/voxwire-server` |
-| [`sfu/`](sfu) | Pion SFU: WebRTC peers, Opus decode/encode, resampling | image `ghcr.io/anjallll/voxwire-sfu` |
+| [`sfu/`](sfu) | Pion SFU: WebRTC peers, room forwarding and simulcast, Opus decode/encode for the AI | image `ghcr.io/anjallll/voxwire-sfu` |
 | [`js/`](js) | Browser SDK | npm `voxwire` |
 | [`web/`](web) | Landing page, browser call demo, and `dashboard.html` | static site |
 | [`docs/`](docs) | Documentation site | GitHub Pages |

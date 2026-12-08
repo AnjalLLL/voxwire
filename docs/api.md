@@ -29,9 +29,30 @@ Returns the session plus `token`, `ice_servers` (and `signaling_url` when you us
 | GET | `/api/session/{id}` | status, duration, provider, end_reason, metadata. Works for live and ended calls |
 | GET | `/api/session/{id}/transcript` | `{transcript: [{role, text, t}]}` |
 | GET | `/api/session/{id}/recording/{user\|ai}` | WAV |
+| PATCH | `/api/session/{id}` | `{context}` tells the AI something mid-call (for example the page the student opened). It doesn't start a reply. `{metadata}` merges metadata. 409 for context before the call starts |
 | DELETE | `/api/session/{id}` | ends a live call |
 | GET | `/api/sessions` | active and recent calls. Filter by metadata: `?metadata.organizationId=o1` |
 | GET | `/api/usage?days=30` | calls and minutes. Takes the same `metadata.<key>=<value>` filters, so you can count usage per tenant |
 | POST | `/api/call` | outbound phone call, see [Phone](phone.md) |
+
+## Rooms
+
+See [Rooms](rooms.md) for the guide.
+
+| Method | Path | Body / notes |
+|---|---|---|
+| POST | `/api/room` | `{name, max_participants (1–1000, default 50), metadata, webhook_url, empty_timeout_seconds}` → the room |
+| GET | `/api/rooms` | active rooms; filter with `?metadata.<key>=<value>` |
+| GET | `/api/room/{id}` | status and `participants` (`identity, name, metadata, muted, muted_by_moderator, is_agent, joined_at, …`) |
+| DELETE | `/api/room/{id}` | ends it for everyone (each browser gets `room_ended`, close 4000) |
+| POST | `/api/room/{id}/token` | `{identity, name, can_publish, can_subscribe, is_moderator, ttl_seconds, metadata}` → `{token, expires_at, signaling_path, ice_servers}` |
+| POST | `/api/room/{id}/participants/{identity}/mute` | `{muted: true}`; the SFU stops forwarding their audio |
+| POST | `/api/room/{id}/participants/{identity}/remove` | disconnects them and revokes their pass for this room |
+| POST | `/api/room/{id}/agent` | `POST /api/session` fields plus `{identity, name, listen: "push_to_talk" \| "always"}` → the agent's session |
+| DELETE | `/api/room/{id}/agent` | removes the agent |
+
+## Scoped API keys
+
+`VOXWIRE_API_KEYS` entries can carry a scope: `key:organizationId=o1`. A scoped key stamps that value on the metadata of every session and room it creates, and gets 403 if you send a different one. Every key, scoped or not, only sees its own sessions and rooms, so a leaked scoped key can't touch other organizations' work.
 | GET | `/api/health` | `{status, version, active_calls}`, no auth needed |
 | GET | `/metrics` | Prometheus |

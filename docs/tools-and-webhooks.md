@@ -35,7 +35,7 @@ Set `webhook_url` on the session, or `WEBHOOK_URL` for the whole server, to rece
 | `call.ended` | Call finished | the session, with `duration_seconds` and `end_reason` |
 | `transcript.ready` | After `call.ended`, if anything was said | `{session_id, transcript: [{role, text, t}]}` |
 
-Each event is retried 3 times with backoff.
+Each event is retried 3 times with backoff. Rooms send their own events (`room.started`, `participant.joined`, `participant.left`, `room.ended`): see [Rooms](rooms.md#webhooks).
 
 ## Verifying signatures
 

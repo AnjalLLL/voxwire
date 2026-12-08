@@ -109,6 +109,11 @@ class OpenAIRealtimeClient:
     async def get_response_audio(self) -> bytes:
         return await self._queue.get()
 
+    async def add_context(self, text: str):
+        """Mid-call context as a system message. Doesn't start a reply on its own."""
+        await self.ws.send(json.dumps({"type": "conversation.item.create", "item": {
+            "type": "message", "role": "system", "content": [{"type": "input_text", "text": text}]}}))
+
     async def close(self):
         if self._recv_task:
             self._recv_task.cancel()
