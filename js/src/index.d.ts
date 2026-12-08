@@ -9,6 +9,10 @@ export interface CallEvents {
   track: MediaStream;
   ended: { reason: EndReason; code?: number };
   error: Error;
+  /** Live captions. A line is re-sent with more text while `final` is false; sent once more with final: true. */
+  transcript: { role: 'user' | 'ai'; text: string; final: boolean };
+  /** The server is recording this call. */
+  recording: { active: boolean };
 }
 
 export declare class Call {

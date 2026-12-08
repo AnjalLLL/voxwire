@@ -11,6 +11,8 @@ const call = await connect(signalingUrl, { iceServers });  // from your backend
 audio.srcObject = call.remoteStream;
 
 call.on('ended', ({ reason, code }) => {});
+call.on('transcript', ({ role, text, final }) => {});  // live captions
+call.on('recording', ({ active }) => {});             // show a recording indicator
 call.mute();          // toggle, returns the new muted state
 call.hangup();
 await call.ended;

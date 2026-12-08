@@ -31,7 +31,10 @@ export class Call {
     this.ended = new Promise(resolve => this.on('ended', resolve));
   }
 
-  /** Events: connected, track (MediaStream), ended ({reason, code}), error (Error). */
+  /**
+   * Events: connected, track (MediaStream), ended ({reason, code}), error (Error),
+   * transcript ({role, text, final}): live captions, recording ({active}): the call is being recorded.
+   */
   on(event, fn) {
     (this._handlers[event] ||= []).push(fn);
     return () => { this._handlers[event] = this._handlers[event].filter(f => f !== fn); };
@@ -120,6 +123,8 @@ export function connect(signalingUrl, opts = {}) {
         const msg = JSON.parse(event.data);
         if (msg.type === 'answer') await pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
         else if (msg.type === 'ice-candidate') await pc.addIceCandidate(msg.candidate);
+        else if (msg.type === 'transcript') call._emit('transcript', { role: msg.role, text: msg.text, final: msg.final });
+        else if (msg.type === 'recording') call._emit('recording', { active: msg.active });
       } catch (e) { call._emit('error', e); }
     };
     ws.onclose = e => call.hangup(CLOSE_REASONS[e.code] || 'disconnected', e.code);

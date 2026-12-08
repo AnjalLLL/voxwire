@@ -94,11 +94,12 @@ def hook_url():
 
 
 def test_tool_call_is_signed_and_returns_result(hook_url):
-    result = asyncio.run(webhooks.call_tool(hook_url, "s1", "book", {"day": "mon"}))
+    result = asyncio.run(webhooks.call_tool(hook_url, "s1", "book", {"day": "mon"}, {"courseId": "c1"}))
     assert result == {"booked": True}
-    sig, body = _Hook.received[0]
+    sig, body = _Hook.received[-1]
     assert sig == "sha256=" + hmac.new(SECRET, body, hashlib.sha256).hexdigest()
-    assert json.loads(body) == {"session_id": "s1", "tool": "book", "arguments": {"day": "mon"}}
+    assert json.loads(body) == {"session_id": "s1", "tool": "book", "arguments": {"day": "mon"},
+                                "metadata": {"courseId": "c1"}}
 
 
 def test_tool_call_failure_goes_back_to_model():

@@ -14,7 +14,7 @@ ENV
 docker compose up -d
 ```
 
-Open UDP ports **5000–5100** on your firewall for media.
+Open UDP ports **5000–5100** on your firewall for media. Each call uses one port, so this range caps the SFU at about 100 calls. Raise it with `PION_UDP_PORT_MIN` / `PION_UDP_PORT_MAX` on the SFU, and publish the same range in Docker.
 
 ## Profiles
 

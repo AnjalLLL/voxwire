@@ -93,3 +93,22 @@ test('a caller-provided stream is not stopped on hangup', async () => {
   (await p).hangup();
   assert.equal(stream.tracks[0].stopped, false);
 });
+
+test('transcript and recording messages become events', async () => {
+  const p = connect('ws://x/s', env());
+  await tick();
+  FakePC.last.setIce('connected');
+  const call = await p;
+  const got = [];
+  call.on('transcript', t => got.push(t));
+  call.on('recording', r => got.push(r));
+  FakeWS.last.serverSend({ type: 'transcript', role: 'ai', text: 'Nam', final: false });
+  FakeWS.last.serverSend({ type: 'transcript', role: 'ai', text: 'Namaste', final: true });
+  FakeWS.last.serverSend({ type: 'recording', active: true });
+  await tick();
+  assert.deepEqual(got, [
+    { role: 'ai', text: 'Nam', final: false },
+    { role: 'ai', text: 'Namaste', final: true },
+    { active: true },
+  ]);
+});

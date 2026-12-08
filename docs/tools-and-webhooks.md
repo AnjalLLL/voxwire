@@ -20,10 +20,10 @@ vx.create_session(
 Your webhook receives:
 
 ```json
-{"session_id": "…", "tool": "book_appointment", "arguments": {"name": "Ana", "day": "Monday"}}
+{"session_id": "…", "tool": "book_appointment", "arguments": {"name": "Ana", "day": "Monday"}, "metadata": {"userId": "u1"}}
 ```
 
-Reply with any JSON object, for example `{"confirmed": true, "time": "10:00"}`. If the call fails or takes longer than 10 s, the model gets `{"error": "…"}` and can tell the caller.
+Reply with any JSON object, for example `{"confirmed": true, "time": "10:00"}`. If the call fails or takes longer than `tool_timeout_seconds` (default 10), the model gets `{"error": "…"}` and can tell the caller.
 
 ## Call events
 

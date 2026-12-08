@@ -9,6 +9,10 @@ Connect to `/ws/signaling/{session_id}?token={token}`, then exchange JSON messag
 | client → server | `{"type": "offer", "sdp": "<SDP>"}`, sent once |
 | server → client | `{"type": "answer", "sdp": "<SDP>"}` |
 | client → server | `{"type": "ice-candidate", "candidate": RTCIceCandidateInit}` |
+| server → client | `{"type": "transcript", "role": "user" \| "ai", "text": "…", "final": false}`: live captions. The same line is re-sent with more text while `final` is false, and once with `final: true` when the next line starts. The last line of a call is not re-sent as final |
+| server → client | `{"type": "recording", "active": true}`, after the answer, when the call is recorded |
+
+Ignore message types you don't know: new ones may be added.
 
 Media is a single audio track in each direction (Opus).
 
