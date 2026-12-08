@@ -15,6 +15,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - JS: `playAudio: true` plays the room through Web Audio, with `setVolume(identity, v)`, `setPosition(identity, {x, y, z})` and `setListenerPosition()` for distance-based, directional audio.
 - JS: a blocked or missing microphone no longer leaves you silently stuck: you join as a listener, `room.localAudioError` is set and `local_audio_failed` fires (`mic_denied`, `no_device`, `device_error`). Same for the camera with `local_video_failed`.
 - JS: a `track` listener added after `joinRoom()` resolves first gets the tracks that already arrived.
+- Bring your own AI key: `provider_api_key` on `POST /api/session` and `POST /api/room/{id}/agent` uses the caller's own Gemini or OpenAI key for that call, even when the server has none. It stays in memory for the call only and is never saved, logged or returned.
 - `js/e2e/two-browsers.mjs`: two real Chromium browsers in a room, checking that each hears the other; the headless recipe is in the rooms guide.
 
 ### Changed

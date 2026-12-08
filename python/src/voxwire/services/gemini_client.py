@@ -16,8 +16,8 @@ class GeminiLiveClient:
     output_rate = GEMINI_OUTPUT_RATE
 
     def __init__(self, model=None, voice=None, language=None, tools=None, on_tool_call=None, on_transcript=None,
-                 on_interrupt=None):
-        self.client = genai.Client(api_key=settings.GEMINI_API_KEY, http_options={"api_version": "v1beta"})
+                 on_interrupt=None, api_key=None):
+        self.client = genai.Client(api_key=api_key or settings.GEMINI_API_KEY, http_options={"api_version": "v1beta"})
         self.model = model or settings.GEMINI_MODEL
         self.voice = voice
         self.language = language

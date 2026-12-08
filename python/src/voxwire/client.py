@@ -43,7 +43,8 @@ class VoxwireClient:
 
     def create_session(self, system_prompt: Optional[str] = None, **options) -> dict:
         """Create a call. options: voice, model, language, ttl_seconds, max_seconds,
-        metadata, tools, tool_webhook_url, tool_timeout_seconds, webhook_url, record.
+        metadata, tools, tool_webhook_url, tool_timeout_seconds, webhook_url, record, and provider_api_key
+        (your user's own Gemini or OpenAI key for this call; needs provider).
 
         Returns the session plus `token` and `signaling_url`; give signaling_url to the browser.
         """

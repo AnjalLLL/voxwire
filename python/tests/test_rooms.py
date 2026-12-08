@@ -425,3 +425,11 @@ def test_serve_refuses_to_listen_publicly_without_keys(monkeypatch):
     monkeypatch.setattr(settings, "VOXWIRE_SECRET", "s")
     cli.main(["serve"])
     assert ran == ["127.0.0.1", "0.0.0.0", "0.0.0.0"]
+
+
+def test_room_agent_passes_the_callers_own_key_on():
+    from voxwire.api.rooms import AgentCreate
+    from voxwire.api.sessions import SessionCreate
+    a = AgentCreate(provider="gemini", provider_api_key="k" * 12)
+    fields = a.model_dump(exclude={"identity", "name", "listen"})
+    assert SessionCreate(**fields).provider_api_key.get_secret_value() == "k" * 12

@@ -33,6 +33,7 @@ class Session:
     tool_timeout_seconds: float = 10
     metadata: dict = field(default_factory=dict)
     api_key: str = "dev"
+    provider_api_key: Optional[str] = field(default=None, repr=False)  # the caller's own AI key; memory only
     channel: str = "webrtc"  # webrtc / phone
     transcript: list = field(default_factory=list)  # [{role, text, t}]
     end_reason: Optional[str] = None
@@ -161,7 +162,7 @@ class SessionManager:
         s.end_reason = reason
         s.ended_at = time.time()
         was_active = s.status == "active"
-        s.status, s.ws = "ended", None
+        s.status, s.ws, s.provider_api_key = "ended", None, None
         store.save(s)
         if was_active:
             self.call_seconds_sum += s.duration

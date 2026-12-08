@@ -23,5 +23,8 @@ def resolve_provider(requested: str | None = None) -> str:
     return "echo"
 
 
-def make_ai_client(provider: str | None = None, **kwargs):
+def make_ai_client(provider: str | None = None, api_key: str | None = None, **kwargs):
+    """With api_key (the caller's own), use that provider and key; otherwise the server's configured ones."""
+    if api_key and provider in ("gemini", "openai"):
+        return PROVIDERS[provider](api_key=api_key, **kwargs)
     return PROVIDERS[resolve_provider(provider)](**kwargs)

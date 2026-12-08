@@ -29,6 +29,7 @@ class AudioPipeline:
         self._ai_plays_until = 0.0
         self.ai = ai or make_ai_client(
             session.provider,
+            api_key=session.provider_api_key,
             model=session.model,
             voice=session.voice,
             language=session.language,

@@ -19,6 +19,7 @@ Every `/api/*` route needs `Authorization: Bearer <key>` when `VOXWIRE_API_KEYS`
 | `language` | string | BCP-47 code such as `"ne-NP"` or `"en-US"`. Gemini gets it as `speech_config.language_code`; OpenAI uses the base code (`"ne"`) for transcription and detects the spoken language itself. Some Gemini native-audio models reject codes they don't support, which ends the call with 1011, so test your language and model together. Unset: the provider detects the language |
 | `max_seconds` | int | end this call (code 4408) after this many seconds; capped by `MAX_CALL_SECONDS` |
 | `tool_timeout_seconds` | number | how long a tool webhook may take (default 10, max 120) |
+| `provider_api_key` | string | the caller's own Gemini or OpenAI key for this call; needs `provider` `"gemini"` or `"openai"`, and works even if the server has no key of its own. Kept in memory for the call only: never saved, logged, returned or sent to the browser. A wrong key ends the call with `ai_error`. Also accepted by `POST /api/room/{id}/agent` |
 
 Returns the session plus `token`, `ice_servers` (and `signaling_url` when you use an SDK). Fails with 429 when you hit the rate limit or the concurrent call limit.
 
