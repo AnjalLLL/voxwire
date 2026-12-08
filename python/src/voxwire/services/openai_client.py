@@ -65,9 +65,10 @@ class OpenAIRealtimeClient:
             async for raw in self.ws:
                 await self.handle(json.loads(raw))
         except asyncio.CancelledError:
-            pass
+            return
         except Exception as e:
             logger.error(f"Error in OpenAI receive loop: {e}")
+        self._queue.put_nowait(None)  # the connection is gone (error or closed): tells the pipeline to end the call
 
     async def handle(self, ev: dict):
         t = ev.get("type", "")
@@ -107,7 +108,8 @@ class OpenAIRealtimeClient:
         except Exception as e:
             logger.error(f"Error sending audio to OpenAI: {e}")
 
-    async def get_response_audio(self) -> bytes:
+    async def get_response_audio(self) -> bytes | None:
+        """The next audio chunk, or None once the connection to OpenAI is lost."""
         return await self._queue.get()
 
     async def add_context(self, text: str):

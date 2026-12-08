@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-08
+
+### Fixed
+- A room agent whose AI connection fails (a rejected `provider_api_key`, say) now ends with `ai_error` and leaves the room. Before, closing its socket cancelled its own cleanup, so the session stayed "active" forever and `DELETE` on the agent or the room changed nothing.
+- Deleting a room, or its agent, ends the agent's session with reason `api` (it said `hangup`).
+- If the connection to Gemini or OpenAI drops in the middle of a call, the call ends with `ai_error` (close 1011) instead of staying open in silence.
+- Closing the AI connection can no longer raise or hang (5 s limit) and stop a session from being finished.
+
 ## [0.5.0] - 2026-12-08
 
 ### Added

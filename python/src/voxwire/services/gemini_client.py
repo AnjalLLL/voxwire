@@ -64,9 +64,10 @@ class GeminiLiveClient:
                 async for message in self.session.receive():
                     await self._handle(message)
         except asyncio.CancelledError:
-            pass
+            return
         except Exception as e:
             logger.error(f"Error in Gemini receive loop: {e}")
+        self._response_queue.put_nowait(None)  # the connection is gone: tells the pipeline to end the call
 
     async def _handle(self, message):
         if message.data:
@@ -104,7 +105,8 @@ class GeminiLiveClient:
         except Exception as e:
             logger.error(f"Error sending audio to Gemini: {e}")
 
-    async def get_response_audio(self) -> bytes:
+    async def get_response_audio(self) -> bytes | None:
+        """The next audio chunk, or None once the connection to Gemini is lost."""
         return await self._response_queue.get()
 
     async def add_context(self, text: str):

@@ -73,9 +73,15 @@ class AudioPipeline:
         except asyncio.CancelledError:
             pass
         except Exception as e:
-            self.failed = True
-            logger.error(f"[{self.session_id}] audio pipeline failed: {e}")
+            await self._fail(e)
+
+    async def _fail(self, error) -> None:
+        self.failed = True
+        logger.error(f"[{self.session_id}] audio pipeline failed: {error}")
+        try:
             await self.ws.close(code=1011)
+        except RuntimeError:
+            pass  # the call is already closing
 
     async def _silence_watchdog(self):
         """Hang up once neither side has been audible for SILENCE_TIMEOUT_SECONDS."""
@@ -115,6 +121,9 @@ class AudioPipeline:
         async def chunks():
             while True:
                 chunk = await self.ai.get_response_audio()
+                if chunk is None:
+                    await self._fail("lost the connection to the AI provider")
+                    return
                 if self.recorder:
                     self.recorder.write("ai", chunk)
                 self._heard_ai(chunk)
@@ -123,9 +132,13 @@ class AudioPipeline:
         await self.pion.stream_audio_to_pion(self.session_id, chunks(), self.ai.output_rate)
 
     async def stop(self):
+        """Never raises: callers still have to finish the session."""
         for task in self._tasks:
             task.cancel()
-        await self.ai.close()
+        try:
+            await asyncio.wait_for(self.ai.close(), 5)
+        except Exception as e:
+            logger.warning(f"[{self.session_id}] closing the AI connection: {e!r}")
         if self.recorder:
             self.recorder.close()
         logger.info(f"[{self.session_id}] audio pipeline stopped")

@@ -433,3 +433,63 @@ def test_room_agent_passes_the_callers_own_key_on():
     a = AgentCreate(provider="gemini", provider_api_key="k" * 12)
     fields = a.model_dump(exclude={"identity", "name", "listen"})
     assert SessionCreate(**fields).provider_api_key.get_secret_value() == "k" * 12
+
+
+class _RejectedKey:
+    """An AI provider that refuses the key, like Gemini's 1007 "API key not valid"."""
+    output_rate = 16000
+
+    def __init__(self, **_):
+        pass
+
+    async def connect(self, system_prompt=""):
+        raise RuntimeError("1007 API key not valid")
+
+    async def close(self):
+        raise RuntimeError("closing a connection that never opened")
+
+
+class _DropsMidCall(_RejectedKey):
+    """Connects, then loses the connection: get_response_audio() returns None."""
+
+    async def connect(self, system_prompt=""):
+        pass
+
+    async def send_audio(self, pcm):
+        pass
+
+    async def get_response_audio(self):
+        await asyncio.sleep(0.05)
+        return None
+
+
+@pytest.mark.parametrize("ai", [_RejectedKey, _DropsMidCall])
+def test_agent_with_a_broken_ai_ends_with_ai_error_and_leaves_the_room(client, sfu, monkeypatch, ai):
+    from voxwire.services import providers
+    monkeypatch.setitem(providers.PROVIDERS, "gemini", ai)
+    rid = _room(client)["room_id"]
+    res = client.post(f"/api/room/{rid}/agent", json={"provider": "gemini", "provider_api_key": "made-up-key-1"},
+                      headers=H)
+    assert res.status_code == 200, res.text
+    sid = res.json()["session_id"]
+    for _ in range(50):
+        if sessions.get(sid).status == "ended":
+            break
+        time.sleep(0.05)
+    s = sessions.get(sid)
+    assert (s.status, s.end_reason) == ("ended", "ai_error")
+    assert sid not in [x["session_id"] for x in client.get("/api/sessions", headers=H).json()["active"]]
+    room = client.get(f"/api/room/{rid}", headers=H).json()
+    assert room["agent_session_id"] is None and room["participants"] == []
+    assert client.delete(f"/api/room/{rid}/agent", headers=H).status_code == 404
+
+
+def test_ending_a_room_ends_its_agent_session(client, sfu):
+    rid = _room(client)["room_id"]
+    sid = client.post(f"/api/room/{rid}/agent", json={"provider": "echo"}, headers=H).json()["session_id"]
+    assert client.delete(f"/api/room/{rid}", headers=H).json() == {"ok": True}
+    for _ in range(50):
+        if sessions.get(sid).status == "ended":
+            break
+        time.sleep(0.05)
+    assert (sessions.get(sid).status, sessions.get(sid).end_reason) == ("ended", "api")
