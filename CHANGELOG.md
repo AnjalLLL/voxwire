@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 ### Added
 - Tool webhooks now include the session's `metadata`, so your backend knows which user or tenant a tool call is for without looking it up.
 - Live captions: the server sends `{"type": "transcript", role, text, final}` over the signaling WebSocket while people speak, and the JS SDK emits them as `call.on('transcript', fn)`.
