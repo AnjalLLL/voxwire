@@ -19,6 +19,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 - Without `VOXWIRE_API_KEYS` and `VOXWIRE_SECRET`, `voxwire serve` listens on 127.0.0.1 only, and refuses an explicit public `--host` (as the Docker image uses) unless `VOXWIRE_DEV=1`. The local `docker-compose.yml` sets it; production deployments must set the key and secret.
+- The SFU opens its media ports at startup (and exits if it can't), instead of at the first connection.
 - The server image is built in two stages and ships only the virtual environment: 349 MB instead of 432 MB, with no uv or build tools inside.
 
 ## [0.4.0] - 2026-12-08
