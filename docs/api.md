@@ -41,13 +41,14 @@ See [Rooms](rooms.md) for the guide.
 
 | Method | Path | Body / notes |
 |---|---|---|
-| POST | `/api/room` | `{name, max_participants (1–1000, default 50), metadata, webhook_url, empty_timeout_seconds}` → the room |
+| POST | `/api/room` | `{key, name, max_participants (1–1000, default 50), metadata, webhook_url, empty_timeout_seconds}` → the room and `created`. With `key`, returns your active room with that key if there is one (find-or-create, safe to call from concurrent requests) |
 | GET | `/api/rooms` | active rooms; filter with `?metadata.<key>=<value>` |
-| GET | `/api/room/{id}` | status and `participants` (`identity, name, metadata, muted, muted_by_moderator, is_agent, joined_at, …`) |
+| GET | `/api/room/{id}` | status and `participants` (`identity, name, metadata, muted, muted_by_moderator, is_agent, joined_at, media, …`). `media` is each connection's state from the SFU: `{"pub": {"ice": "connected", "connection": "connected", "candidate_pair": "…"}, "sub": {…}}` |
 | DELETE | `/api/room/{id}` | ends it for everyone (each browser gets `room_ended`, close 4000) |
 | POST | `/api/room/{id}/token` | `{identity, name, can_publish, can_subscribe, is_moderator, ttl_seconds, metadata}` → `{token, expires_at, signaling_path, ice_servers}` |
 | POST | `/api/room/{id}/participants/{identity}/mute` | `{muted: true}`; the SFU stops forwarding their audio |
 | POST | `/api/room/{id}/participants/{identity}/remove` | disconnects them and revokes their pass for this room |
+| POST | `/api/identities/{identity}/revoke` | every pass issued so far for this identity, in all your rooms, stops working, and it is disconnected (close 4403). Passes issued afterwards work → `{revoked_at, disconnected_from}` |
 | POST | `/api/room/{id}/agent` | `POST /api/session` fields plus `{identity, name, listen: "push_to_talk" \| "always"}` → the agent's session |
 | DELETE | `/api/room/{id}/agent` | removes the agent |
 

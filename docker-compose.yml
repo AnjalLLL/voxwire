@@ -7,11 +7,13 @@ services:
     env_file: .env
     environment:
       - PION_GRPC_URL=sfu:50051
+      - PYTHONPATH=/app/src  # the mounted source wins over the installed copy, so --reload picks up edits
+      - VOXWIRE_DEV=${VOXWIRE_DEV:-1}  # local only: allows running without API keys and a secret
     depends_on:
       - sfu
     volumes:
       - ./python/src:/app/src
-    command: uv run --no-sync voxwire serve --host 0.0.0.0 --port 8000 --reload
+    command: voxwire serve --host 0.0.0.0 --port 8000 --reload
 
   sfu:
     build: ./sfu

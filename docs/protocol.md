@@ -78,7 +78,7 @@ Publish cameras with simulcast encodings whose `rid`s are `q`, `h` and `f` (low 
 | 4001 | the same identity joined from another connection |
 | 4400 | unsupported `protocol` version |
 | 4401 | missing, invalid, expired or wrong-room pass |
-| 4403 | removed by a moderator, or this pass was revoked |
+| 4403 | removed by a moderator, or this pass or its identity was revoked |
 | 4404 | unknown or ended room |
 | 4430 | the room is full (`max_participants`) |
 | 4431 | the server is at `MAX_ROOM_PARTICIPANTS` |

@@ -11,7 +11,7 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     serve = sub.add_parser("serve", help="run the Voxwire signaling/agent server")
-    serve.add_argument("--host", default="0.0.0.0")
+    serve.add_argument("--host", help="default 0.0.0.0; 127.0.0.1 when VOXWIRE_API_KEYS or VOXWIRE_SECRET is unset")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true")
 
@@ -36,7 +36,17 @@ def main(argv=None):
     if args.cmd == "serve":
         import uvicorn  # server extra; imported lazily so the client stays light
 
-        uvicorn.run("voxwire.app:app", host=args.host, port=args.port, reload=args.reload)
+        from voxwire.core.config import settings
+
+        host = args.host or "0.0.0.0"
+        unset = [n for n in ("VOXWIRE_API_KEYS", "VOXWIRE_SECRET") if not getattr(settings, n)]
+        if unset and not settings.VOXWIRE_DEV and host not in ("127.0.0.1", "localhost", "::1"):
+            if args.host:
+                parser.error(f"{' and '.join(unset)} unset: refusing to listen on {host}. Set them, or "
+                             "VOXWIRE_DEV=1 to run open on purpose.")
+            host = "127.0.0.1"
+            print(f"{' and '.join(unset)} unset: listening on 127.0.0.1 only (set VOXWIRE_DEV=1 to override).")
+        uvicorn.run("voxwire.app:app", host=host, port=args.port, reload=args.reload)
         return
     client = VoxwireClient(args.url, api_key=args.api_key)
     if args.cmd == "health":

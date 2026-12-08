@@ -20,6 +20,10 @@ async def lifespan(app: FastAPI):
         logger.warning("VOXWIRE_API_KEYS is empty: the API is OPEN (dev mode). Set keys before exposing this server.")
     if not settings.VOXWIRE_SECRET:
         logger.warning("VOXWIRE_SECRET is empty: using a random secret; call tokens stop working on restart.")
+    from voxwire.core.rooms import rooms
+    from voxwire.services.pion_client import pick_sfu
+    if n := rooms.restore(settings.sfu_urls, pick_sfu):
+        logger.info(f"Restored {n} room(s)")
     yield
 
 

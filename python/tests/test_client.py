@@ -88,6 +88,7 @@ def test_room_methods_hit_the_right_routes(monkeypatch):
     tok = c.room_token("r1", "u1", is_moderator=True)
     c.mute_participant("r1", "u1")
     c.remove_participant("r1", "u1")
+    c.revoke_identity("u1")
     c.add_agent("r1", "You tutor physics.", listen="always", provider="echo")
     c.remove_agent("r1")
     c.end_room("r1")
@@ -96,6 +97,7 @@ def test_room_methods_hit_the_right_routes(monkeypatch):
     assert [(m, p) for m, p, _ in calls] == [
         ("POST", "/api/room"), ("GET", "/api/rooms?metadata.organizationId=o%201"), ("POST", "/api/room/r1/token"),
         ("POST", "/api/room/r1/participants/u1/mute"), ("POST", "/api/room/r1/participants/u1/remove"),
+        ("POST", "/api/identities/u1/revoke"),
         ("POST", "/api/room/r1/agent"), ("DELETE", "/api/room/r1/agent"), ("DELETE", "/api/room/r1"),
         ("PATCH", "/api/session/s1")]
     assert calls[2][2] == {"identity": "u1", "is_moderator": True}

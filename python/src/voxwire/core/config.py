@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Signs per-call tokens. Empty = random per process (tokens die on restart); set it in production.
     VOXWIRE_SECRET: str = ""
     VOXWIRE_CORS_ORIGINS: str = "*"
+    # Without API keys and a secret, `voxwire serve` binds to localhost only (or refuses a public --host).
+    # VOXWIRE_DEV=1 allows it anyway: for local Docker and trying things out, never production.
+    VOXWIRE_DEV: bool = False
 
     MAX_CONCURRENT_CALLS: int = 20
     MAX_CALL_SECONDS: int = 1800

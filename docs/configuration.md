@@ -18,6 +18,7 @@ Set these in `.env` or as environment variables. This table is generated from `p
 | `VOXWIRE_API_KEYS` | `""` | comma-separated; `key:organizationId=o1` makes a [scoped key](api.md#scoped-api-keys) |
 | `VOXWIRE_SECRET` | `""` |  |
 | `VOXWIRE_CORS_ORIGINS` | `"*"` | set this to your web origins in production |
+| `VOXWIRE_DEV` | `False` | without `VOXWIRE_API_KEYS` and `VOXWIRE_SECRET`, `voxwire serve` listens on 127.0.0.1 only and refuses a public `--host`. `1` runs open anyway: local development only |
 | `MAX_CONCURRENT_CALLS` | `20` |  |
 | `MAX_CALL_SECONDS` | `1800` |  |
 | `MAX_ROOM_PARTICIPANTS` | `500` | across all rooms; over it, joins close with 4431 |
@@ -31,7 +32,7 @@ Set these in `.env` or as environment variables. This table is generated from `p
 | `DEFAULT_PROVIDER` | `None` | gemini / openai / echo; unset = first provider with a key |
 | `WEBHOOK_URL` | `""` | default events URL when a session doesn't set webhook_url |
 | `RECORDINGS_DIR` | `""` | empty = recording disabled |
-| `DATA_DIR` | `"data"` | sqlite call log lives here |
+| `DATA_DIR` | `"data"` | SQLite call log and room records live here; keep it on a volume so rooms survive a restart |
 | `PUBLIC_URL` | `""` | https://voice.example.com, reachable by Twilio |
 | `TWILIO_ACCOUNT_SID` | `""` |  |
 | `TWILIO_AUTH_TOKEN` | `""` |  |

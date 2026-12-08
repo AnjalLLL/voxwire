@@ -34,4 +34,4 @@ There's a full working page in [`examples/voice-agents`](https://github.com/Anja
 
 ## Rooms
 
-`joinRoom(signalingUrl, { token, iceServers, audio, video, simulcast, defaultVideoQuality, reconnect })` joins a room with a pass from your backend. See [Rooms](rooms.md) for the events and methods. TypeScript types ship with the package.
+`joinRoom(signalingUrl, { token | getToken, iceServers, audio, video, simulcast, defaultVideoQuality, reconnect, playAudio, panner })` joins a room with a pass from your backend. See [Rooms](rooms.md) for the events and methods. TypeScript types ship with the package.

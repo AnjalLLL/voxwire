@@ -208,3 +208,73 @@ test('a listen-only pass never asks for the microphone', async () => {
   assert.equal(ws.ofType('offer').length, 0);
   room.leave();
 });
+
+test('getToken fetches a fresh pass for every join and rejoin', async () => {
+  let n = 0;
+  const { room, ws } = await join({ token: undefined, getToken: async () => `T${++n}` });
+  assert.deepEqual(ws.sent[0], { type: 'join', token: 'T1', protocol: 1 });
+  ws.serverClose(1006);
+  await tick(600);
+  assert.equal(FakeWS.all.at(-1).sent[0].token, 'T2');
+  room.leave();
+});
+
+test('a blocked microphone joins as a listener and says why, even to a late listener', async () => {
+  const denied = Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+  const { room, ws } = await join({ getUserMedia: async () => { throw denied; } });
+  assert.equal(room.state, 'connected');
+  assert.equal(room.localStream, null);
+  assert.equal(ws.ofType('offer').length, 0, 'nothing to publish');
+  const seen = [];
+  room.on('local_audio_failed', e => seen.push(e.reason));
+  await tick();
+  assert.deepEqual(seen, ['mic_denied']);
+  assert.equal(room.localAudioError.error, denied);
+  room.leave();
+});
+
+test('tracks that arrived before on("track") are replayed to it, once', async () => {
+  const { room, ws, sub } = await join();
+  ws.serverSend({ type: 'offer', target: 'sub', sdp: 'o1', tracks: {
+    a: { track_sid: 'TR_1', identity: 'teacher', kind: 'audio', source: 'microphone' } } });
+  await tick();
+  sub.ontrack({ transceiver: { mid: 'a' }, track: new FakeTrack() });
+  const seen = [];
+  room.on('track', t => seen.push(t.trackSid));
+  await tick();
+  assert.deepEqual(seen, ['TR_1']);
+  room.leave();
+});
+
+test('playAudio routes each speaker through gain and, once positioned, a panner', async () => {
+  const param = () => ({ value: 1, setTargetAtTime(v) { this.value = v; } });
+  const node = extra => ({ connections: [], connect(n) { this.connections.push(n); return n; }, disconnect() { this.connections = []; }, ...extra });
+  class FakeCtx {
+    static last; currentTime = 0; state = 'running'; destination = node(); listener = { positionX: param(), positionY: param(),
+      positionZ: param(), forwardX: param(), forwardY: param(), forwardZ: param(), upX: param(), upY: param(), upZ: param() };
+    constructor() { FakeCtx.last = this; }
+    createMediaStreamSource() { return node(); }
+    createGain() { return node({ gain: param() }); }
+    createPanner() { return node({ positionX: param(), positionY: param(), positionZ: param() }); }
+    async close() {}
+  }
+  const { room, ws, sub } = await join({ playAudio: true, AudioContext: FakeCtx, Audio: null, panner: { refDistance: 50 } });
+  ws.serverSend({ type: 'offer', target: 'sub', sdp: 'o1', tracks: {
+    a: { track_sid: 'TR_1', identity: 'teacher', kind: 'audio', source: 'microphone' } } });
+  await tick();
+  sub.ontrack({ transceiver: { mid: 'a' }, track: new FakeTrack() });
+  const p = room._playing.get('TR_1');
+  assert.deepEqual(p.gain.connections, [FakeCtx.last.destination]);
+  room.setVolume('teacher', 0.25);
+  assert.equal(p.gain.gain.value, 0.25);
+  room.setPosition('teacher', { x: 3, y: 4 });
+  assert.equal(p.gain.connections[0], p.panner);
+  assert.equal(p.panner.refDistance, 50);
+  assert.deepEqual([p.panner.positionX.value, p.panner.positionY.value, p.panner.positionZ.value], [3, 4, 0]);
+  room.setListenerPosition({ x: 1, y: 1 });
+  assert.equal(FakeCtx.last.listener.positionX.value, 1);
+  ws.serverSend({ type: 'track_unpublished', identity: 'teacher', track_sid: 'TR_1', kind: 'audio', source: 'microphone' });
+  await tick();
+  assert.equal(room._playing.size, 0);
+  room.leave();
+});

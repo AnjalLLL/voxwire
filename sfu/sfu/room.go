@@ -91,9 +91,22 @@ func (r *Room) Join(identity string, canPublish, canSubscribe, muted bool) (*Pee
 				p.send(Msg{"type": "ice-candidate", "target": target, "candidate": c.ToJSON()})
 			}
 		})
+		pc := pc
+		pc.OnICEConnectionStateChange(func(s webrtc.ICEConnectionState) {
+			m := Msg{"type": "media_state", "target": target, "ice": s.String()}
+			if s == webrtc.ICEConnectionStateConnected {
+				if cp, err := pc.SCTP().Transport().ICETransport().GetSelectedCandidatePair(); err == nil && cp != nil {
+					m["candidate_pair"] = cp.String()
+				}
+			}
+			pair, _ := m["candidate_pair"].(string)
+			log.Printf("[room %s] %s %s ice %s %s", r.ID, identity, target, s, pair)
+			p.send(m)
+		})
 		pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
+			log.Printf("[room %s] %s %s connection %s", r.ID, identity, target, s)
+			p.send(Msg{"type": "media_state", "target": target, "connection": s.String()})
 			if s == webrtc.PeerConnectionStateFailed {
-				log.Printf("[room %s] %s %s connection failed", r.ID, identity, target)
 				p.Close()
 			}
 		})
