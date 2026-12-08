@@ -78,10 +78,17 @@ export interface RemoteParticipant {
   tracks: Map<string, RemoteTrack>;
 }
 
+export interface LocalMediaFailure {
+  reason: 'mic_denied' | 'camera_denied' | 'no_device' | 'device_error';
+  error: unknown;
+}
+
+export interface Vector3 { x: number; y: number; z?: number }
+
 export interface RoomEvents {
   participant_joined: RemoteParticipant;
   participant_left: { identity: string };
-  /** One MediaStreamTrack per speaker, labelled with who it is. */
+  /** One MediaStreamTrack per speaker, labelled with who it is. A new listener first gets the tracks already here. */
   track: RemoteTrack;
   track_unpublished: { identity: string; trackSid: string; kind: 'audio' | 'video'; source: TrackSource };
   muted: { identity: string; by: string };
@@ -96,6 +103,9 @@ export interface RoomEvents {
   disconnected: { reason: RoomEndReason; code?: number };
   removed: {};
   room_ended: {};
+  /** Your microphone could not be used; you are in the room as a listener. Replayed to late listeners. */
+  local_audio_failed: LocalMediaFailure;
+  local_video_failed: LocalMediaFailure;
   error: Error;
 }
 
@@ -109,6 +119,8 @@ export declare class Room {
   readonly screenTrack: MediaStreamTrack | null;
   readonly muted: boolean;
   readonly mutedByModerator: boolean;
+  /** Set when the microphone could not be used. */
+  readonly localAudioError: LocalMediaFailure | null;
   on<K extends keyof RoomEvents>(event: K, fn: (data: RoomEvents[K]) => void): () => void;
   /** Toggles with no argument. Returns the new muted state. */
   mute(muted?: boolean): boolean;
@@ -121,12 +133,23 @@ export declare class Room {
   /** Moderators only. */
   muteParticipant(identity: string, muted?: boolean): void;
   removeParticipant(identity: string): void;
+  /** 0..1. Needs playAudio. */
+  setVolume(identity: string, volume: number): void;
+  /** Spatial audio (HRTF panner). Needs playAudio. */
+  setPosition(identity: string, position: Vector3): void;
+  setListenerPosition(position: Vector3, forward?: Vector3, up?: Vector3): void;
   leave(): void;
 }
 
 export interface JoinRoomOptions {
   /** The room pass from your backend (POST /api/room/{id}/token). */
-  token: string;
+  token?: string;
+  /** Fetches a fresh pass for every join and rejoin; use instead of token so reconnecting works after it expires. */
+  getToken?: () => Promise<string>;
+  /** Play everyone's audio through Web Audio, enabling setVolume and setPosition. Default false. */
+  playAudio?: boolean;
+  /** PannerNode settings for setPosition, e.g. { refDistance: 50, rolloffFactor: 1 }. */
+  panner?: Partial<PannerOptions>;
   iceServers?: RTCIceServer[];
   /** Publish your microphone when the pass allows it. Default true. */
   audio?: boolean;

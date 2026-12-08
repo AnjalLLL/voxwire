@@ -21,6 +21,13 @@ var (
 	apiErr  error
 )
 
+// OpenMediaPorts opens the media UDP (and TCP) ports now instead of at the first connection,
+// so a port problem shows at startup and the ports answer before anyone has joined.
+func OpenMediaPorts() error {
+	_, err := sharedAPI()
+	return err
+}
+
 // sharedAPI is built once: every peer connection shares one UDP port (and optionally one TCP port),
 // so the number of calls isn't capped by a port range. Pion copies the media engine per connection.
 func sharedAPI() (*webrtc.API, error) {

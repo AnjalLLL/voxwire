@@ -4,6 +4,25 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
+### Added
+- Find-or-create rooms: `POST /api/room` with `key` returns your active room with that key if there is one (`"created": false`), so two people arriving at once can't split a class into two rooms.
+- Rooms survive a restart: room records (including removed passes and moderator mutes) are saved in `DATA_DIR`, and browsers rejoin the same room. AI agents are not restored.
+- `POST /api/identities/{identity}/revoke` (Python: `revoke_identity`): every pass issued so far for an identity stops working in all your rooms, and it is disconnected. Passes now carry `iat`.
+- `GET /api/room/{id}` shows each participant's `media`: ICE and connection state of both connections and the selected candidate pair. The SFU logs these changes.
+- JS: `getToken` fetches a fresh pass for every join and rejoin, so reconnecting works after the pass expired.
+- JS: `playAudio: true` plays the room through Web Audio, with `setVolume(identity, v)`, `setPosition(identity, {x, y, z})` and `setListenerPosition()` for distance-based, directional audio.
+- JS: a blocked or missing microphone no longer leaves you silently stuck: you join as a listener, `room.localAudioError` is set and `local_audio_failed` fires (`mic_denied`, `no_device`, `device_error`). Same for the camera with `local_video_failed`.
+- JS: a `track` listener added after `joinRoom()` resolves first gets the tracks that already arrived.
+- Bring your own AI key: `provider_api_key` on `POST /api/session` and `POST /api/room/{id}/agent` uses the caller's own Gemini or OpenAI key for that call, even when the server has none. It stays in memory for the call only and is never saved, logged or returned.
+- `js/e2e/two-browsers.mjs`: two real Chromium browsers in a room, checking that each hears the other; the headless recipe is in the rooms guide.
+
+### Changed
+- Without `VOXWIRE_API_KEYS` and `VOXWIRE_SECRET`, `voxwire serve` listens on 127.0.0.1 only, and refuses an explicit public `--host` (as the Docker image uses) unless `VOXWIRE_DEV=1`. The local `docker-compose.yml` sets it; production deployments must set the key and secret.
+- The SFU opens its media ports at startup (and exits if it can't), instead of at the first connection.
+- The server image is built in two stages and ships only the virtual environment: 349 MB instead of 432 MB, with no uv or build tools inside.
+
 ## [0.4.0] - 2026-12-08
 
 ### Added

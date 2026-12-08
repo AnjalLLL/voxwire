@@ -1,8 +1,9 @@
 /**
  * Voxwire rooms: people talking to each other (and to an AI agent). No dependencies.
  *
- *   const room = await joinRoom(signalingUrl, { token, iceServers });
- *   room.on('track', ({ identity, track }) => {});   // one MediaStreamTrack per speaker
+ *   const room = await joinRoom(signalingUrl, { getToken, iceServers, playAudio: true });
+ *   room.on('track', ({ identity, track }) => {});   // one MediaStreamTrack per speaker (tracks already here replay)
+ *   room.setVolume('ana', 0.3);
  *   room.mute(true);
  *   room.leave();
  *
@@ -50,16 +51,27 @@ export class Room {
     this._handlers = {};
     this._muted = false;
     this._published = new Map(); // MediaStreamTrack -> { sender, source }
+    this.localAudioError = null; // { reason, error } when the microphone could not be used
+    this._playing = new Map(); // trackSid -> { identity, nodes } (playAudio)
+    this._volume = new Map(); // identity -> 0..1
+    this._position = new Map(); // identity -> {x, y, z}
   }
 
   /**
    * Events: participant_joined, participant_left ({identity}), track ({identity, track, kind, source, trackSid}),
    * track_unpublished, muted / unmuted ({identity, by}), active_speakers (identity[]),
    * connection_quality ({identity: 'excellent'|'good'|'poor'|'lost'}), transcript ({role, identity, text, final}),
+   * local_audio_failed / local_video_failed ({reason: 'mic_denied'|'camera_denied'|'no_device'|'device_error', error}),
    * reconnecting, reconnected, disconnected ({reason, code}), error (Error).
+   *
+   * A new 'track' listener first gets the tracks already received, and a new 'local_audio_failed' listener
+   * the failure already seen, so nothing is lost between joinRoom() resolving and on() being called.
    */
   on(event, fn) {
     (this._handlers[event] ||= []).push(fn);
+    const past = event === 'track' ? [...this.participants.values()].flatMap(p => [...p.tracks.values()])
+      : event === 'local_audio_failed' && this.localAudioError ? [this.localAudioError] : [];
+    if (past.length) queueMicrotask(() => past.forEach(d => { if (this._handlers[event]?.includes(fn)) fn(d); }));
     return () => { this._handlers[event] = this._handlers[event].filter(f => f !== fn); };
   }
 
@@ -113,6 +125,84 @@ export class Room {
     this._send({ type: 'set_quality', track_sid: trackSid, quality });
   }
 
+  /** Volume (0..1) of one participant's audio. Needs playAudio: true. */
+  setVolume(identity, volume) {
+    this._volume.set(identity, Math.max(0, Math.min(1, volume)));
+    for (const p of this._playing.values()) if (p.identity === identity) this._applyAudio(p);
+  }
+
+  /**
+   * Place one participant in 3D space (Web Audio PannerNode, HRTF): sound gets quieter with distance and comes
+   * from their direction. Use with setListenerPosition(). Needs playAudio: true; tune with opts.panner.
+   */
+  setPosition(identity, pos) {
+    this._position.set(identity, pos);
+    for (const p of this._playing.values()) if (p.identity === identity) this._applyAudio(p);
+  }
+
+  /** Where you are, and optionally which way you face ({x, y, z} vectors, default facing -z). */
+  setListenerPosition(pos, forward = { x: 0, y: 0, z: -1 }, up = { x: 0, y: 1, z: 0 }) {
+    const l = this._audioContext().listener;
+    if (l.positionX) {
+      const t = this._ctx.currentTime;
+      for (const [k, v] of [['positionX', pos.x], ['positionY', pos.y], ['positionZ', pos.z ?? 0],
+        ['forwardX', forward.x], ['forwardY', forward.y], ['forwardZ', forward.z], ['upX', up.x], ['upY', up.y], ['upZ', up.z]]) {
+        l[k].setTargetAtTime(v, t, 0.05);
+      }
+    } else { l.setPosition(pos.x, pos.y, pos.z ?? 0); l.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z); }
+  }
+
+  _audioContext() {
+    if (!this._ctx) this._ctx = new this.env.AudioContext();
+    if (this._ctx.state === 'suspended') this._ctx.resume().catch(() => {});
+    return this._ctx;
+  }
+
+  /** playAudio: route one remote audio track through gain (and a panner once positioned) to the speakers. */
+  _play(ev) {
+    const ctx = this._audioContext();
+    const stream = new this.env.MediaStream([ev.track]);
+    // Chrome only feeds a remote WebRTC stream into Web Audio while a media element also plays it.
+    let el = null;
+    if (this.env.Audio) { el = new this.env.Audio(); el.muted = true; el.srcObject = stream; el.play?.().catch(() => {}); }
+    const src = ctx.createMediaStreamSource(stream);
+    const gain = ctx.createGain();
+    src.connect(gain);
+    const p = { identity: ev.identity, el, src, gain, panner: null };
+    this._stopAudio(ev.trackSid);
+    this._playing.set(ev.trackSid, p);
+    this._applyAudio(p);
+  }
+
+  _applyAudio(p) {
+    const t = this._ctx.currentTime;
+    p.gain.gain.setTargetAtTime(this._volume.get(p.identity) ?? 1, t, 0.05);
+    const pos = this._position.get(p.identity);
+    if (pos && !p.panner) {
+      p.panner = Object.assign(this._ctx.createPanner(), { panningModel: 'HRTF', distanceModel: 'inverse' }, this.opts.panner);
+      p.gain.disconnect();
+      p.gain.connect(p.panner).connect(this._ctx.destination);
+    } else if (!p.panner && !p.connected) {
+      p.gain.connect(this._ctx.destination);
+    }
+    p.connected = true;
+    if (pos) {
+      if (p.panner.positionX) {
+        p.panner.positionX.setTargetAtTime(pos.x, t, 0.05);
+        p.panner.positionY.setTargetAtTime(pos.y, t, 0.05);
+        p.panner.positionZ.setTargetAtTime(pos.z ?? 0, t, 0.05);
+      } else p.panner.setPosition(pos.x, pos.y, pos.z ?? 0);
+    }
+  }
+
+  _stopAudio(trackSid) {
+    const p = this._playing.get(trackSid);
+    if (!p) return;
+    this._playing.delete(trackSid);
+    try { p.src.disconnect(); p.gain.disconnect(); p.panner?.disconnect(); } catch {}
+    if (p.el) p.el.srcObject = null;
+  }
+
   /** Push-to-talk to the room's AI agent: true while the button is held. */
   talkToAgent(active) { this._send({ type: 'agent_talk', active: !!active }); }
 
@@ -132,6 +222,8 @@ export class Room {
     if (this._ownStream) this.localStream?.getTracks().forEach(t => t.stop());
     this.cameraTrack?.stop();
     this.screenTrack?.stop();
+    for (const sid of [...this._playing.keys()]) this._stopAudio(sid);
+    this._ctx?.close?.().catch(() => {});
     this._emit('disconnected', { reason, code });
   }
 
@@ -212,6 +304,7 @@ export class Room {
           else if (info.kind === 'audio') p.audioTrack = e.track;
           else p.videoTrack = e.track;
         }
+        if (info.kind === 'audio' && this.opts.playAudio) this._play(ev);
         if (info.kind === 'video' && this.opts.defaultVideoQuality && this.opts.defaultVideoQuality !== 'high') {
           this.setVideoQuality(info.track_sid, this.opts.defaultVideoQuality);
         }
@@ -241,15 +334,17 @@ export class Room {
             this.participants = new Map(msg.participants.map(p => [p.identity, this._participant(p)]));
             for (const id of before) if (!this.participants.has(id)) this._emit('participant_left', { identity: id });
             this._published.clear();
+            for (const sid of [...this._playing.keys()]) this._stopAudio(sid); // a rejoin brings new tracks
             if (msg.participant.can_publish) {
               if (!this.localStream && this.opts.audio !== false) {
-                this.localStream = this.opts.stream || await env.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+                // a blocked or missing microphone doesn't fail the join: you stay in the room as a listener
+                this.localStream = this.opts.stream || await this._media('audio', { audio: { echoCancellation: true, noiseSuppression: true } });
                 this._ownStream = !this.opts.stream;
               }
               this.localStream?.getAudioTracks().forEach(t => { t.enabled = !this.muted; this._publish(t, 'microphone'); });
               if (this.opts.video && !this._cameraAsked) { // don't await an offer here: its answer comes through this queue
                 this._cameraAsked = true;
-                this.cameraTrack = (await env.getUserMedia({ video: this.opts.videoConstraints || { width: 1280, height: 720 } })).getVideoTracks()[0];
+                this.cameraTrack = (await this._media('video', { video: this.opts.videoConstraints || { width: 1280, height: 720 } }))?.getVideoTracks()[0] || null;
               }
               if (this.cameraTrack) this._publish(this.cameraTrack, 'camera', this.opts.simulcast === false ? undefined : SIMULCAST);
               if (this.screenTrack) this._publish(this.screenTrack, 'screen', [{ maxBitrate: 2_500_000 }]);
@@ -280,6 +375,7 @@ export class Room {
             this._emit('participant_joined', this.participants.get(msg.participant.identity));
             break;
           case 'participant_left':
+            for (const [sid, a] of this._playing) if (a.identity === msg.identity) this._stopAudio(sid);
             this.participants.delete(msg.identity);
             this._emit('participant_left', { identity: msg.identity });
             break;
@@ -290,6 +386,7 @@ export class Room {
               p.tracks.delete(msg.track_sid);
               for (const k of ['audioTrack', 'videoTrack', 'screenTrack']) if (p[k] === t.track) p[k] = null;
             }
+            this._stopAudio(msg.track_sid);
             this._emit('track_unpublished', { identity: msg.identity, trackSid: msg.track_sid, kind: msg.kind, source: msg.source });
             break;
           }
@@ -315,7 +412,16 @@ export class Room {
         }
       };
 
-      ws.onopen = () => ws.send(JSON.stringify({ type: 'join', token: this.opts.token, protocol: PROTOCOL }));
+      ws.onopen = async () => {
+        let token = this.opts.token;
+        try {
+          if (this.opts.getToken) token = await this.opts.getToken();
+        } catch (e) {
+          this._emit('error', e);
+          return ws.close(); // counts as a dropped connection: retried with backoff
+        }
+        if (this.ws === ws) ws.send(JSON.stringify({ type: 'join', token, protocol: PROTOCOL }));
+      };
       ws.onmessage = e => {
         chain = chain.then(() => handle(JSON.parse(e.data))).catch(err => this._emit('error', err));
       };
@@ -333,7 +439,22 @@ export class Room {
     });
   }
 
-  /** The connection dropped: rejoin with the same pass, backing off, unless reconnect is off. */
+  /** getUserMedia that reports failure as local_<kind>_failed instead of throwing. */
+  async _media(kind, constraints) {
+    try {
+      return await this.env.getUserMedia(constraints);
+    } catch (error) {
+      const name = error?.name;
+      const reason = name === 'NotAllowedError' || name === 'SecurityError' ? (kind === 'audio' ? 'mic_denied' : 'camera_denied')
+        : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'no_device' : 'device_error';
+      const info = { reason, error };
+      if (kind === 'audio') this.localAudioError = info;
+      this._emit(`local_${kind}_failed`, info);
+      return null;
+    }
+  }
+
+  /** The connection dropped: rejoin (with a fresh pass from getToken, if given), backing off, unless reconnect is off. */
   _lost(ws, reason) {
     if (this.ws !== ws) return;
     if (this.opts.reconnect === false) return this._end(reason, 1006);
@@ -364,7 +485,11 @@ export class Room {
  * Join a room. Resolves once you are in (media connects right after); rejects if the pass is refused.
  * @param {string} signalingUrl  wss://your-voxwire/ws/room/{room_id}
  * @param {object} opts
- * @param {string} opts.token  the room pass from your backend (POST /api/room/{id}/token)
+ * @param {string} [opts.token]  the room pass from your backend (POST /api/room/{id}/token)
+ * @param {() => Promise<string>} [opts.getToken]  fetches a fresh pass for every join and rejoin; use instead of
+ *   token so a reconnect after the pass expired still works
+ * @param {boolean} [opts.playAudio=false]  play everyone's audio through Web Audio; enables setVolume/setPosition
+ * @param {object} [opts.panner]  PannerNode settings for setPosition, e.g. {refDistance: 50, rolloffFactor: 1}
  * @param {RTCIceServer[]} [opts.iceServers]
  * @param {boolean} [opts.audio=true]  publish your microphone (when the pass allows publishing)
  * @param {boolean} [opts.video=false]  publish your camera
@@ -381,6 +506,8 @@ export function joinRoom(signalingUrl, opts = {}) {
     MediaStream: opts.MediaStream || globalThis.MediaStream,
     getUserMedia: opts.getUserMedia || (c => globalThis.navigator.mediaDevices.getUserMedia(c)),
     getDisplayMedia: opts.getDisplayMedia || (c => globalThis.navigator.mediaDevices.getDisplayMedia(c)),
+    AudioContext: opts.AudioContext || globalThis.AudioContext || globalThis.webkitAudioContext,
+    Audio: opts.Audio || globalThis.Audio,
   };
   const room = new Room(signalingUrl, opts, env);
   let timer;

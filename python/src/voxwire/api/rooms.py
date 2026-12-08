@@ -9,7 +9,7 @@ import logging
 import time
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 from voxwire.api.sessions import SessionCreate, _matches, _metadata_filter, new_session
@@ -30,6 +30,8 @@ IDENTITY = r"^[A-Za-z0-9_.:@-]{1,128}$"
 
 
 class RoomCreate(BaseModel):
+    key: Optional[str] = Field(default=None, min_length=1, max_length=200,
+                               description="Find-or-create: returns this API key's active room with this key if any")
     name: Optional[str] = Field(default=None, max_length=200)
     max_participants: int = Field(default=50, ge=1, le=1000)
     metadata: dict = Field(default_factory=dict)
@@ -69,11 +71,16 @@ def _room(room_id: str, key: str, active: bool = False) -> Room:
 @router.post("/room")
 async def create_room(req: RoomCreate, key: str = Depends(require_api_key)):
     rate_limit(key)
-    url = pick_sfu()
-    r = rooms.create(name=req.name, max_participants=req.max_participants, metadata=apply_scope(key, req.metadata),
-                     webhook_url=req.webhook_url or settings.WEBHOOK_URL or None, api_key=key, sfu_url=url,
-                     empty_timeout_seconds=req.empty_timeout_seconds or settings.ROOM_EMPTY_TIMEOUT_SECONDS)
-    return r.public()
+    fields = dict(name=req.name, max_participants=req.max_participants, metadata=apply_scope(key, req.metadata),
+                  webhook_url=req.webhook_url or settings.WEBHOOK_URL or None, sfu_url=pick_sfu(),
+                  empty_timeout_seconds=req.empty_timeout_seconds or settings.ROOM_EMPTY_TIMEOUT_SECONDS)
+    if not req.key:
+        return {**rooms.create(api_key=key, **fields).public(), "created": True}
+    try:
+        r, created = rooms.find_or_create(key, req.key, **fields)
+    except LookupError:
+        raise HTTPException(409, "another server process holds an active room with this key")
+    return {**r.public(), "created": created}
 
 
 @router.get("/rooms")
@@ -99,10 +106,11 @@ async def delete_room(room_id: str, key: str = Depends(require_api_key)):
 async def room_token(room_id: str, req: TokenCreate, key: str = Depends(require_api_key)):
     """A pass for one person. Hand the token to their browser; it is not single-use until it expires."""
     r = _room(room_id, key, active=True)
-    exp = int(time.time()) + req.ttl_seconds
+    now = time.time()
+    exp = int(now) + req.ttl_seconds
     token = make_room_token({"room": r.id, "identity": req.identity, "name": req.name or req.identity,
                              "pub": req.can_publish, "sub": req.can_subscribe, "mod": req.is_moderator,
-                             "md": req.metadata, "exp": exp, "jti": new_jti()})
+                             "md": req.metadata, "iat": now, "exp": exp, "jti": new_jti()})
     return {"room_id": r.id, "identity": req.identity, "token": token, "expires_at": exp,
             "signaling_path": f"/ws/room/{r.id}", "ice_servers": get_ice_config(req.ttl_seconds)["iceServers"]}
 
@@ -118,18 +126,20 @@ async def set_muted(r: Room, identity: str, muted: bool) -> None:
     except Exception as e:
         logger.error(f"[room {r.id}] server mute failed: {e}")
         raise HTTPException(502, "media server unavailable")
+    r.save()
     r.send({"type": "muted" if muted else "unmuted", "identity": identity, "by": "moderator"})
 
 
-async def remove(r: Room, identity: str) -> None:
+async def remove(r: Room, identity: str, reason: str = "removed by a moderator") -> None:
     """Disconnect a participant. Their pass stops working for this room; a new pass works."""
     p = r.participants.get(identity)
     if not p:
         raise HTTPException(404, "participant not in room")
     r.removed.add(p.jti)
+    r.save()
     try:
         await p.ws.send_json({"type": "removed"})
-        await p.ws.close(code=4403, reason="removed by a moderator")
+        await p.ws.close(code=4403, reason=reason)
     except Exception:
         pass
 
@@ -145,6 +155,19 @@ async def mute_participant(room_id: str, identity: str, body: MuteBody = MuteBod
 async def remove_participant(room_id: str, identity: str, key: str = Depends(require_api_key)):
     await remove(_room(room_id, key, active=True), identity)
     return {"ok": True}
+
+
+@router.post("/identities/{identity}/revoke")
+async def revoke_identity(identity: str = Path(pattern=IDENTITY), key: str = Depends(require_api_key)):
+    """Every pass issued so far for this identity, in any of this API key's rooms, stops working, and the
+    identity is disconnected from those rooms. Passes issued afterwards work."""
+    at = rooms.revoke(key, identity)
+    out = []
+    for r in rooms.all():
+        if r.status == "active" and r.api_key == key and identity in r.participants:
+            await remove(r, identity, "access revoked")
+            out.append(r.id)
+    return {"identity": identity, "revoked_at": at, "disconnected_from": out}
 
 
 # ---- the AI agent ----
@@ -271,7 +294,7 @@ async def room_signaling(ws: WebSocket, room_id: str):
     if not claims:
         await ws.close(code=4401, reason="invalid or expired token")
         return
-    if claims["jti"] in r.removed:
+    if claims["jti"] in r.removed or rooms.is_revoked(r, claims):
         await ws.close(code=4403, reason="removed from this room")
         return
     identity = claims["identity"]
@@ -341,6 +364,10 @@ async def room_signaling(ws: WebSocket, room_id: str):
 
     async def from_sfu():
         async for m in call:
+            if '"media_state"' in m.json:  # for GET /api/room, not the browser (it names IP addresses)
+                st = json.loads(m.json)
+                p.media.setdefault(st.pop("target", "?"), {}).update({k: v for k, v in st.items() if k != "type"})
+                continue
             if r.agent_session and r.agent_listen == "always" and '"active_speakers"' in m.json:
                 speakers = json.loads(m.json).get("identities") or []
                 if speakers and speakers[0] != r.agent_session.agent_identity:

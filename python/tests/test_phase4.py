@@ -121,3 +121,34 @@ def test_live_transcript_is_pushed_to_the_browser(client):
         {"type": "transcript", "role": "user", "text": "Namaste guru", "final": True},
         {"type": "transcript", "role": "ai", "text": "Hello", "final": False},
     ]
+
+
+def test_callers_own_provider_key_is_used_but_never_stored_or_shown(client, monkeypatch):
+    import json
+
+    from voxwire.core import store
+    from voxwire.services import providers
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", None)
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
+    h = {"Authorization": "Bearer ka"}
+    secret = "user-own-gemini-key-123"
+    assert client.post("/api/session", json={"provider_api_key": secret}, headers=h).status_code == 422
+    assert client.post("/api/session", json={"provider": "gemini"}, headers=h).status_code == 422  # no server key
+    r = client.post("/api/session", json={"provider": "gemini", "provider_api_key": secret}, headers=h)
+    assert r.status_code == 200 and r.json()["provider"] == "gemini" and secret not in r.text
+    s = sessions.get(r.json()["session_id"])
+    assert s.provider_api_key == secret and secret not in repr(s)
+    assert secret not in client.get(f"/api/session/{s.id}", headers=h).text
+
+    made = {}
+
+    class Fake:
+        def __init__(self, **kw):
+            made.update(kw)
+    monkeypatch.setitem(providers.PROVIDERS, "gemini", Fake)
+    providers.make_ai_client(s.provider, api_key=s.provider_api_key, model=None)
+    assert made["api_key"] == secret
+
+    sessions.finish(s, "hangup")
+    assert s.provider_api_key is None
+    assert secret not in json.dumps(store.get(s.id, "ka"))

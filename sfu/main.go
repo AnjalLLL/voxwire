@@ -6,6 +6,7 @@ import (
 
 	"github.com/AnjalLLL/voxwire/sfu/grpc"
 	pb "github.com/AnjalLLL/voxwire/sfu/grpc/proto"
+	"github.com/AnjalLLL/voxwire/sfu/sfu"
 	grpc_lib "google.golang.org/grpc"
 )
 
@@ -19,6 +20,9 @@ func main() {
 	server := grpc.NewServer()
 	pb.RegisterSFUServiceServer(s, server)
 	
+	if err := sfu.OpenMediaPorts(); err != nil {
+		log.Fatalf("media ports: %v", err)
+	}
 	log.Println("Pion gRPC server listening on :50051")
 	if err := s.Serve(lis); err != nil {
 		log.Fatalf("failed to serve: %v", err)

@@ -4,7 +4,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from voxwire.core.auth import apply_scope, rate_limit, require_api_key
 from voxwire.core.config import settings
@@ -37,6 +37,9 @@ class SessionCreate(BaseModel):
     language: Optional[str] = Field(default=None, pattern=r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$")
     max_seconds: Optional[int] = Field(default=None, ge=10)  # capped by MAX_CALL_SECONDS
     tool_timeout_seconds: float = Field(default=10, gt=0, le=120)
+    # The caller's own key for `provider` (gemini or openai), used for this call only: kept in memory while the
+    # call lasts, never saved, logged or returned. Lets each of your users bring their own AI key.
+    provider_api_key: Optional[SecretStr] = Field(default=None, min_length=8, max_length=512)
 
 
 def _metadata_filter(request: Request) -> dict:
@@ -60,7 +63,9 @@ def new_session(req: SessionCreate, key: str, channel: str = "webrtc"):
     rate_limit(key)
     if sessions.active_count() >= settings.MAX_CONCURRENT_CALLS:
         raise HTTPException(429, "server is at its concurrent call limit")
-    if req.provider and resolve_provider(req.provider) != req.provider:
+    if req.provider_api_key and req.provider not in ("gemini", "openai"):
+        raise HTTPException(422, 'provider_api_key needs provider "gemini" or "openai"')
+    if req.provider and not req.provider_api_key and resolve_provider(req.provider) != req.provider:
         raise HTTPException(422, f"provider {req.provider!r} is not configured on this server")
     if req.tools and not req.tool_webhook_url:
         raise HTTPException(422, "tools need a tool_webhook_url")
@@ -70,7 +75,8 @@ def new_session(req: SessionCreate, key: str, channel: str = "webrtc"):
     fields = req.model_dump(exclude={"ttl_seconds"})
     fields["tools"] = [t.model_dump() for t in req.tools]
     fields["webhook_url"] = req.webhook_url or settings.WEBHOOK_URL or None
-    fields["provider"] = resolve_provider(req.provider)
+    fields["provider"] = req.provider if req.provider_api_key else resolve_provider(req.provider)
+    fields["provider_api_key"] = req.provider_api_key.get_secret_value() if req.provider_api_key else None
     return sessions.create(ttl_seconds=req.ttl_seconds, api_key=key, channel=channel, **fields)
 
 

@@ -41,11 +41,12 @@ TURN is what makes calls work behind strict corporate networks and some mobile c
 
 In our test, 8 people in one room with 3 cameras on `low` took 570–620 kbit/s each. A 4-vCPU server with 1 Gbit/s uplink should comfortably hold the 100-person pilot. That is an estimate, not a load test: check `voxwire_sfu_bytes_sent` and CPU in your own deployment. An agent in a room costs more than plain forwarding, because the SFU decodes every voice it listens to.
 
-**More SFUs.** List them all in `PION_GRPC_URL=sfu1:50051,sfu2:50051`. Each new room or call goes to the SFU with the fewest, and stays there for its whole life. Every SFU needs its own public IP and media port. The Python server keeps rooms and sessions in memory, so run one server process in front of the SFUs.
+**More SFUs.** List them all in `PION_GRPC_URL=sfu1:50051,sfu2:50051`. Each new room or call goes to the SFU with the fewest, and stays there for its whole life. Every SFU needs its own public IP and media port. The Python server keeps who is connected in memory, so run one server process in front of the SFUs. Room records are saved in `DATA_DIR`, so put it on a volume.
 
 ## Checklist
 
-- [ ] `VOXWIRE_API_KEYS` and `VOXWIRE_SECRET` set
+- [ ] `VOXWIRE_API_KEYS` and `VOXWIRE_SECRET` set (without them the server won't listen publicly)
+- [ ] `DATA_DIR` on a volume, so the call log and rooms survive restarts
 - [ ] HTTPS (the `https` profile, or your own proxy)
 - [ ] `VOXWIRE_CORS_ORIGINS` set to your web origins (the default `*` is for development)
 - [ ] `PION_PUBLIC_IP` set to the public IP, and port 5000 open (UDP and TCP)

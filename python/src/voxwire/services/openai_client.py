@@ -18,7 +18,8 @@ class OpenAIRealtimeClient:
     output_rate = OPENAI_RATE
 
     def __init__(self, model=None, voice=None, language=None, tools=None, on_tool_call=None, on_transcript=None,
-                 on_interrupt=None):
+                 on_interrupt=None, api_key=None):
+        self.api_key = api_key or settings.OPENAI_API_KEY
         self.model = model or settings.OPENAI_REALTIME_MODEL
         self.voice = voice or "alloy"
         self.language = language
@@ -53,7 +54,7 @@ class OpenAIRealtimeClient:
         logger.info(f"Connecting to OpenAI Realtime with model {self.model}")
         self.ws = await websockets.connect(
             f"wss://api.openai.com/v1/realtime?model={self.model}",
-            additional_headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
+            additional_headers={"Authorization": f"Bearer {self.api_key}"},
             max_size=None,
         )
         await self.ws.send(json.dumps(self.session_config(system_prompt)))

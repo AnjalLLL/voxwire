@@ -342,3 +342,94 @@ def test_metrics_include_rooms(client, monkeypatch):
     assert "voxwire_rooms " in text and "voxwire_room_participants " in text
     assert 'voxwire_sfu_packets_lost{sfu="localhost:50051"} 1' in text
     assert 'voxwire_sfu_up{sfu="localhost:50051"} 1' in text
+
+
+def test_find_or_create_by_key(client, events):
+    a = _room(client, key="class-7b", name="7B")
+    b = _room(client, key="class-7b", name="ignored")
+    assert a["created"] and not b["created"] and a["room_id"] == b["room_id"] and b["name"] == "7B"
+    other = client.post("/api/room", json={"key": "class-7b"}, headers={"Authorization": "Bearer k2"}).json()
+    assert other["room_id"] != a["room_id"], "keys are per API key"
+    client.delete(f"/api/room/{a['room_id']}", headers=H)
+    c = _room(client, key="class-7b")
+    assert c["created"] and c["room_id"] != a["room_id"]
+
+
+def test_rooms_survive_a_restart(client):
+    from voxwire.services.pion_client import pick_sfu
+    r = _room(client, key="persist-me", metadata={"x": "1"})
+    rid = r["room_id"]
+    kid = _pass(client, rid, "kid")
+    with client.websocket_connect(f"/ws/room/{rid}") as wk:
+        _join(wk, kid)
+        client.post(f"/api/room/{rid}/participants/kid/remove", headers=H)
+    rooms._rooms.clear()  # what a restart loses
+    assert client.get(f"/api/room/{rid}", headers=H).status_code == 404
+    assert client.portal.call(rooms.restore, settings.sfu_urls, pick_sfu) >= 1
+    got = client.get(f"/api/room/{rid}", headers=H).json()
+    assert got["status"] == "active" and got["key"] == "persist-me" and got["metadata"] == {"x": "1"}
+    assert _closed_with(client, f"/ws/room/{rid}", kid) == 4403, "a removed pass stays removed"
+    assert _room(client, key="persist-me")["room_id"] == rid
+    with client.websocket_connect(f"/ws/room/{rid}") as ws:
+        assert _join(ws, _pass(client, rid, "kid"))["type"] == "joined"
+
+
+def test_revoking_an_identity_ends_its_passes_everywhere(client):
+    r1, r2 = _room(client)["room_id"], _room(client)["room_id"]
+    p1, p2 = _pass(client, r1, "ex-student"), _pass(client, r2, "ex-student")
+    with client.websocket_connect(f"/ws/room/{r1}") as ws:
+        _join(ws, p1)
+        out = client.post("/api/identities/ex-student/revoke", headers=H).json()
+        assert out["disconnected_from"] == [r1]
+        assert ws.receive_json() == {"type": "removed"}
+    assert _closed_with(client, f"/ws/room/{r2}", p2) == 4403
+    other_key = client.post("/api/room", json={}, headers={"Authorization": "Bearer k2"}).json()["room_id"]
+    tok = client.post(f"/api/room/{other_key}/token", json={"identity": "ex-student"},
+                      headers={"Authorization": "Bearer k2"}).json()["token"]
+    with client.websocket_connect(f"/ws/room/{other_key}") as ws:
+        assert _join(ws, tok)["type"] == "joined", "another API key's passes are untouched"
+    with client.websocket_connect(f"/ws/room/{r2}") as ws:
+        assert _join(ws, _pass(client, r2, "ex-student"))["type"] == "joined", "passes issued later work"
+    assert client.post("/api/identities/bad id/revoke", headers=H).status_code == 422
+
+
+def test_media_state_is_kept_for_the_api_not_sent_to_browsers(client, sfu):
+    rid = _room(client)["room_id"]
+    with client.websocket_connect(f"/ws/room/{rid}") as ws:
+        _join(ws, _pass(client, rid, "u1"))
+        call = sfu["calls"][-1]
+        call.push({"type": "media_state", "target": "pub", "ice": "connected", "candidate_pair": "host <-> srflx"})
+        call.push({"type": "media_state", "target": "pub", "connection": "connected"})
+        call.push({"type": "active_speakers", "identities": []})
+        assert ws.receive_json()["type"] == "active_speakers"
+        p = client.get(f"/api/room/{rid}", headers=H).json()["participants"][0]
+        want = {"ice": "connected", "candidate_pair": "host <-> srflx", "connection": "connected"}
+        assert p["media"] == {"pub": want}
+
+
+def test_serve_refuses_to_listen_publicly_without_keys(monkeypatch):
+    import uvicorn
+
+    from voxwire import cli
+    ran = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, host, port, reload: ran.append(host))
+    monkeypatch.setattr(settings, "VOXWIRE_API_KEYS", "")
+    monkeypatch.setattr(settings, "VOXWIRE_DEV", False)
+    with pytest.raises(SystemExit):
+        cli.main(["serve", "--host", "0.0.0.0"])
+    cli.main(["serve"])
+    monkeypatch.setattr(settings, "VOXWIRE_DEV", True)
+    cli.main(["serve", "--host", "0.0.0.0"])
+    monkeypatch.setattr(settings, "VOXWIRE_DEV", False)
+    monkeypatch.setattr(settings, "VOXWIRE_API_KEYS", "k1")
+    monkeypatch.setattr(settings, "VOXWIRE_SECRET", "s")
+    cli.main(["serve"])
+    assert ran == ["127.0.0.1", "0.0.0.0", "0.0.0.0"]
+
+
+def test_room_agent_passes_the_callers_own_key_on():
+    from voxwire.api.rooms import AgentCreate
+    from voxwire.api.sessions import SessionCreate
+    a = AgentCreate(provider="gemini", provider_api_key="k" * 12)
+    fields = a.model_dump(exclude={"identity", "name", "listen"})
+    assert SessionCreate(**fields).provider_api_key.get_secret_value() == "k" * 12

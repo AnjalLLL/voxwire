@@ -86,3 +86,46 @@ def usage(api_key: str, days: int = 30, metadata: Optional[dict] = None) -> dict
         "minutes": round(sum(d["minutes"] or 0 for d in days_list), 2),
         "per_day": days_list,
     }
+
+
+# ---- rooms (so a restart keeps them) and identity revocations ----
+
+def _rooms_db() -> sqlite3.Connection:
+    db = _db()
+    db.execute("CREATE TABLE IF NOT EXISTS rooms (room_id PRIMARY KEY, api_key, room_key, status, ended_at, data)")
+    # one active room per (API key, room key): find-or-create can't make two even across processes
+    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS rooms_key ON rooms (api_key, room_key) "
+               "WHERE status = 'active' AND room_key IS NOT NULL")
+    db.execute("CREATE TABLE IF NOT EXISTS revocations "
+               "(api_key, identity, revoked_at, PRIMARY KEY (api_key, identity))")
+    return db
+
+
+def save_room(room_id: str, api_key: str, room_key: Optional[str], status: str, ended_at: Optional[float],
+              data: dict) -> None:
+    """Raises sqlite3.IntegrityError if another active room already has this room_key."""
+    with _rooms_db() as db:
+        db.execute("INSERT OR REPLACE INTO rooms VALUES (?, ?, ?, ?, ?, ?)",
+                   (room_id, api_key, room_key, status, ended_at, json.dumps(data)))
+
+
+def active_rooms() -> list[dict]:
+    rows = _rooms_db().execute("SELECT data FROM rooms WHERE status = 'active'").fetchall()
+    return [json.loads(r["data"]) for r in rows]
+
+
+def prune_rooms(ended_before: float) -> None:
+    with _rooms_db() as db:
+        db.execute("DELETE FROM rooms WHERE status = 'ended' AND ended_at < ?", (ended_before,))
+
+
+def revoke(api_key: str, identity: str, at: float) -> None:
+    with _rooms_db() as db:
+        db.execute("INSERT OR REPLACE INTO revocations VALUES (?, ?, ?)", (api_key, identity, at))
+        db.execute("DELETE FROM revocations WHERE revoked_at < ?", (at - 86_400,))  # passes live <= 1 day
+
+
+def revoked_at(api_key: str, identity: str) -> float:
+    r = _rooms_db().execute("SELECT revoked_at FROM revocations WHERE api_key = ? AND identity = ?",
+                            (api_key, identity)).fetchone()
+    return r["revoked_at"] if r else 0.0

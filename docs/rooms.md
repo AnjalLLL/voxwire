@@ -10,7 +10,7 @@ Your backend decides who may join which room. It holds the API key, creates room
 from voxwire import VoxwireClient
 
 vx = VoxwireClient("https://voice.example.com", api_key="…")
-room = vx.create_room("Physics 101", max_participants=40,
+room = vx.create_room("Physics 101", key="course-c1", max_participants=40,
                       metadata={"organizationId": "o1", "courseId": "c1"},
                       webhook_url="https://api.example.com/voxwire/events")
 
@@ -29,12 +29,19 @@ p = vx.room_token(room["room_id"], identity=user.id, name=user.name,
 | `is_moderator` | false | may mute and remove others from the browser |
 | `ttl_seconds` | 3600 | the pass can be reused (to reconnect) until it expires |
 
+`key` makes creating a room find-or-create: if your API key already has an active room with that key, you get it back (`"created": false`) instead of a second one, even when two people arrive at the same moment. Without `key`, every call creates a new room.
+
+Rooms are saved in `DATA_DIR`, so a restart or redeploy keeps them: people's browsers rejoin with their passes, and a room nobody rejoins ends after its empty timeout. An AI agent in the room is not restored; add it again.
+
 ## In the browser
 
 ```js
 import { joinRoom } from 'voxwire';
 
-const room = await joinRoom(signalingUrl, { token, iceServers, audio: true });
+const room = await joinRoom(signalingUrl, {
+  getToken: () => fetch('/my-backend/room-pass').then(r => r.json()).then(p => p.token), // or token: '…'
+  iceServers, audio: true,
+});
 
 room.participants;                       // Map<identity, { name, muted, audioTrack, videoTrack, screenTrack, … }>
 room.on('participant_joined', p => {});
@@ -51,6 +58,7 @@ room.on('muted', ({ identity, by }) => {});            // by: the identity, or "
 room.on('connection_quality', qualities => {});        // { identity: excellent | good | poor | lost }
 room.on('reconnecting', () => {}); room.on('reconnected', () => {});
 room.on('disconnected', ({ reason }) => {});           // left, room_ended, removed, replaced, …
+room.on('local_audio_failed', ({ reason }) => {});     // mic_denied | no_device | device_error: you joined as a listener
 
 room.mute(true);
 await room.enableCamera(true);
@@ -59,9 +67,22 @@ room.setVideoQuality(trackSid, 'low');                 // high | medium | low | 
 room.leave();
 ```
 
-For spatial audio, route each `track` through your own Web Audio graph (a `GainNode` or `PannerNode` per identity) instead of an `<audio>` element.
+A `track` or `local_audio_failed` listener added after `joinRoom()` resolves first gets what already happened, so tracks from people who were in the room before you are never missed.
 
-After a short network drop the SDK rejoins with the same pass and emits `reconnecting`, then `reconnected`. It doesn't retry after a final close (removed, room ended, invalid pass, room full).
+A blocked or missing microphone doesn't fail the join: you are in the room as a listener, `room.localAudioError` says why, and `local_audio_failed` fires. Ask again later with a new join, or explain to the person how to allow the microphone.
+
+**Volume and spatial audio.** With `playAudio: true` the SDK plays everyone itself through Web Audio (don't also add `<audio>` elements), and you can set each voice:
+
+```js
+const room = await joinRoom(url, { getToken, playAudio: true, panner: { refDistance: 50, rolloffFactor: 1 } });
+room.setVolume('student-7', 0.3);                     // 0..1, smoothed
+room.setListenerPosition({ x: me.x, y: me.y });       // where you are
+room.setPosition('student-7', { x: 120, y: 40 });     // where they are: quieter with distance, from their side
+```
+
+`panner` sets the `PannerNode` options (`refDistance`, `maxDistance`, `rolloffFactor`, `distanceModel`), in the same units as your positions. Create or join the room from a click so the browser lets the audio start.
+
+After a short network drop the SDK rejoins and emits `reconnecting`, then `reconnected`. With `getToken` it fetches a fresh pass for every attempt, so a pass that expired during the outage is no problem; with `token` it reuses the same one. It doesn't retry after a final close (removed, room ended, invalid pass, room full).
 
 ## Video
 
@@ -85,6 +106,12 @@ vx.remove_participant(room_id, "student-7")         # disconnected; their pass s
 or from a moderator's browser: `room.muteParticipant(identity)` and `room.removeParticipant(identity)`.
 
 A moderator mute holds until a moderator lifts it, even if the person leaves and rejoins. Muting yourself only turns your microphone off. After a removal you can let the person back in by issuing a new pass.
+
+When someone loses access altogether (left the organization, unenrolled), revoke the identity: every pass issued so far for it, in all of your API key's rooms, stops working, and it is disconnected wherever it is. Passes you issue later work again.
+
+```python
+vx.revoke_identity("student-7")
+```
 
 ## An AI agent in the room
 
@@ -124,3 +151,17 @@ Set `webhook_url` on the room, or `WEBHOOK_URL` for the server. Events are signe
 | `empty_timeout_seconds` | default `ROOM_EMPTY_TIMEOUT_SECONDS` (300). The countdown starts at creation and whenever the room empties |
 
 All close codes are listed in the [protocol](protocol.md#rooms).
+
+## Debugging media
+
+`GET /api/room/{id}` shows, for each participant, the state of both connections as the SFU sees them: `media.pub` (what they send) and `media.sub` (what they receive), with `ice`, `connection` and the selected `candidate_pair`. The SFU logs the same changes (`[room …] alice pub ice connected (local) udp4 host … <-> (remote) …`). If `ice` never reaches `connected`, media can't get through: check `PION_PUBLIC_IP`, the media port, and TURN.
+
+## Testing with real browsers
+
+[`js/e2e/two-browsers.mjs`](https://github.com/AnjalLLL/voxwire/blob/main/js/e2e/two-browsers.mjs) puts two headless Chromium browsers in a room and checks that each one hears the other. To capture a microphone headless with Playwright:
+
+- use full Chromium: `chromium.launch({ channel: 'chromium' })`. The default headless shell can't capture (`NotSupportedError`);
+- grant the permission through Playwright, `browser.newContext({ permissions: ['microphone'] })`. It ignores `--use-fake-ui-for-media-stream`;
+- add `--use-fake-device-for-media-stream`, which gives a microphone that beeps.
+
+To hear a remote track in Web Audio (an `AnalyserNode`, say), Chrome also needs it playing in a muted `<audio>` element.

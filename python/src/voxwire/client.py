@@ -43,7 +43,8 @@ class VoxwireClient:
 
     def create_session(self, system_prompt: Optional[str] = None, **options) -> dict:
         """Create a call. options: voice, model, language, ttl_seconds, max_seconds,
-        metadata, tools, tool_webhook_url, tool_timeout_seconds, webhook_url, record.
+        metadata, tools, tool_webhook_url, tool_timeout_seconds, webhook_url, record, and provider_api_key
+        (your user's own Gemini or OpenAI key for this call; needs provider).
 
         Returns the session plus `token` and `signaling_url`; give signaling_url to the browser.
         """
@@ -74,8 +75,8 @@ class VoxwireClient:
     # ---- rooms ----
 
     def create_room(self, name: Optional[str] = None, **options) -> dict:
-        """A room people join to talk to each other. options: max_participants, metadata, webhook_url,
-        empty_timeout_seconds."""
+        """A room people join to talk to each other. options: key (find-or-create: returns your active room with
+        this key if there is one; see "created"), max_participants, metadata, webhook_url, empty_timeout_seconds."""
         return self._request("POST", "/api/room", {"name": name, **options})
 
     def get_room(self, room_id: str) -> dict:
@@ -102,6 +103,10 @@ class VoxwireClient:
 
     def remove_participant(self, room_id: str, identity: str) -> dict:
         return self._request("POST", f"/api/room/{room_id}/participants/{quote(identity)}/remove", {})
+
+    def revoke_identity(self, identity: str) -> dict:
+        """Every pass issued so far for this identity stops working, in all your rooms; it is disconnected."""
+        return self._request("POST", f"/api/identities/{quote(identity)}/revoke", {})
 
     def add_agent(self, room_id: str, system_prompt: Optional[str] = None, **options) -> dict:
         """Put an AI in the room. options: identity, name, listen ("push_to_talk" or "always"), and the
