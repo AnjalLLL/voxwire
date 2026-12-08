@@ -185,8 +185,9 @@ class AgentSocket:
 
     async def close(self, code: int = 1000, reason: str = "") -> None:
         self.close_code = code
-        if self.room.agent_task:
-            self.room.agent_task.cancel()
+        task = self.room.agent_task
+        if task and task is not asyncio.current_task():  # from inside, run() is already returning
+            task.cancel()
 
 
 @router.post("/room/{room_id}/agent")
@@ -224,6 +225,8 @@ async def _run_agent(r: Room, s, pion: PionClient, sock: AgentSocket) -> None:
     limit = min(s.max_seconds or settings.MAX_CALL_SECONDS, settings.MAX_CALL_SECONDS)
     try:
         await asyncio.wait_for(pipeline.run(), timeout=limit)
+        if asyncio.current_task().cancelling():  # run() swallows the cancel from DELETE agent / room
+            reason = "api"
     except asyncio.TimeoutError:
         reason = "max_duration"
     except asyncio.CancelledError:
@@ -234,14 +237,15 @@ async def _run_agent(r: Room, s, pion: PionClient, sock: AgentSocket) -> None:
             reason = "ai_error"
         elif pipeline.silence_timed_out:
             reason = "silence"
-        await pipeline.stop()
-        await pion.end_session(s.id)
-        await pion.close()
+        # bookkeeping first, without awaiting: a cancellation during cleanup can't leave the session active
         s.pipeline = None
         sessions.finish(s, reason)
         agent, r.agent, r.agent_session, r.agent_task = r.agent, None, None, None
         if agent:
             rooms.left(r, agent)
+        await pipeline.stop()
+        await pion.end_session(s.id)
+        await pion.close()
 
 
 @router.delete("/room/{room_id}/agent")
