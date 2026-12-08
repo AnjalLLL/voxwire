@@ -2,6 +2,7 @@
 
 shortcut: single-process memory store; move to Redis for multi-node (plans phase 04).
 """
+import asyncio
 import hashlib
 import hmac
 import time
@@ -27,6 +28,9 @@ class Session:
     tool_webhook_url: Optional[str] = None
     webhook_url: Optional[str] = None
     record: bool = False
+    language: Optional[str] = None  # BCP-47, e.g. "ne-NP"; None = provider decides
+    max_seconds: Optional[int] = None  # per-call cap, never above MAX_CALL_SECONDS
+    tool_timeout_seconds: float = 10
     metadata: dict = field(default_factory=dict)
     api_key: str = "dev"
     channel: str = "webrtc"  # webrtc / phone
@@ -37,6 +41,7 @@ class Session:
     started_at: Optional[float] = None
     ended_at: Optional[float] = None
     ws: Any = None  # live WebSocket while active, so DELETE can hang up
+    _finalized: int = 0  # transcript lines already sent to the browser as final
 
     @property
     def duration(self) -> float:
@@ -72,6 +77,25 @@ def verify_token(session_id: str, token: Optional[str]) -> bool:
         return False
     good = hmac.new(SECRET, f"{session_id}.{exp}".encode(), hashlib.sha256).hexdigest()
     return hmac.compare_digest(sig, good)
+
+
+def _send(ws, msg: dict) -> None:
+    async def send():
+        try:
+            await ws.send_json(msg)
+        except Exception:
+            pass  # the call is closing
+    asyncio.get_running_loop().create_task(send())
+
+
+def _push_transcript(s: Session) -> None:
+    """Live captions: earlier lines go out once as final, the line being spoken as final: false."""
+    while s._finalized < len(s.transcript) - 1:
+        line = s.transcript[s._finalized]
+        _send(s.ws, {"type": "transcript", "role": line["role"], "text": line["text"], "final": True})
+        s._finalized += 1
+    last = s.transcript[-1]
+    _send(s.ws, {"type": "transcript", "role": last["role"], "text": last["text"], "final": False})
 
 
 class SessionManager:
@@ -113,6 +137,8 @@ class SessionManager:
         else:
             t = round(time.time() - (s.started_at or time.time()), 1)
             s.transcript.append({"role": role, "text": text, "t": t})
+        if s.ws is not None and s.channel == "webrtc":
+            _push_transcript(s)
 
     def finish(self, s: Session, reason: str = "hangup") -> None:
         if s.status == "ended":

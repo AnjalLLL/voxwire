@@ -10,14 +10,14 @@ Set these in `.env` or as environment variables. This table is generated from `p
 | `SFU_TIMEOUT_SECONDS` | `5.0` |  |
 | `ELEVENLABS_API_KEY` | `None` |  |
 | `ELEVENLABS_VOICE_ID` | `"21m00Tcm4TlvDq8ikWAM"` |  |
-| `STUN_SERVER` | `"stun:stun.l.google.com:19302"` |  |
-| `TURN_ENABLED` | `False` |  |
+| `STUN_SERVER` | `"stun:stun.l.google.com:19302"` | also read by the SFU |
+| `TURN_ENABLED` | `False` | the SFU also uses `TURN_URL` (comma-separated URLs, e.g. a `turns:…:443?transport=tcp` one) with the static `TURN_USERNAME` / `TURN_CREDENTIAL` |
 | `TURN_URL` | `""` |  |
 | `TURN_USERNAME` | `""` |  |
 | `TURN_CREDENTIAL` | `""` |  |
 | `VOXWIRE_API_KEYS` | `""` |  |
 | `VOXWIRE_SECRET` | `""` |  |
-| `VOXWIRE_CORS_ORIGINS` | `"*"` |  |
+| `VOXWIRE_CORS_ORIGINS` | `"*"` | set this to your web origins in production |
 | `MAX_CONCURRENT_CALLS` | `20` |  |
 | `MAX_CALL_SECONDS` | `1800` |  |
 | `SILENCE_TIMEOUT_SECONDS` | `0` | hang up after this long with no audio from either side; 0 = off |

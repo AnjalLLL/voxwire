@@ -33,7 +33,7 @@ async def signaling(websocket: WebSocket, session_id: str):
     pipeline = None
 
     async def hang_up_at_limit():
-        await asyncio.sleep(settings.MAX_CALL_SECONDS)
+        await asyncio.sleep(min(session.max_seconds or settings.MAX_CALL_SECONDS, settings.MAX_CALL_SECONDS))
         nonlocal reason
         reason = "max_duration"
         logger.info(f"[{session_id}] max call duration reached")
@@ -56,6 +56,8 @@ async def signaling(websocket: WebSocket, session_id: str):
             if msg["type"] == "offer" and pipeline is None:
                 answer_sdp = await pion.process_offer(session_id, msg["sdp"])
                 await websocket.send_json({"type": "answer", "sdp": answer_sdp})
+                if session.record:
+                    await websocket.send_json({"type": "recording", "active": True})
                 pipeline = AudioPipeline(session, pion, websocket)
                 asyncio.create_task(pipeline.run())
                 logger.info(f"[{session_id}] audio pipeline started")

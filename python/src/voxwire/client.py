@@ -6,11 +6,16 @@ without pulling the server's dependencies into the request path.
 import json
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 from typing import Optional
 
 
 class VoxwireError(Exception):
     """Raised when the server returns an error or cannot be reached."""
+
+
+def _meta_query(metadata: Optional[dict]) -> str:
+    return "".join(f"&{quote(f'metadata.{k}')}={quote(str(v))}" for k, v in (metadata or {}).items())
 
 
 class VoxwireClient:
@@ -37,7 +42,8 @@ class VoxwireClient:
         return self._request("GET", "/api/health")
 
     def create_session(self, system_prompt: Optional[str] = None, **options) -> dict:
-        """Create a call. options: voice, model, ttl_seconds, metadata.
+        """Create a call. options: voice, model, language, ttl_seconds, max_seconds,
+        metadata, tools, tool_webhook_url, tool_timeout_seconds, webhook_url, record.
 
         Returns the session plus `token` and `signaling_url`; give signaling_url to the browser.
         """
@@ -51,13 +57,15 @@ class VoxwireClient:
     def end_session(self, session_id: str) -> dict:
         return self._request("DELETE", f"/api/session/{session_id}")
 
-    def list_sessions(self, limit: int = 50) -> dict:
-        """Calls in progress (`active`) and the latest finished ones (`recent`)."""
-        return self._request("GET", f"/api/sessions?limit={int(limit)}")
+    def list_sessions(self, limit: int = 50, metadata: Optional[dict] = None) -> dict:
+        """Calls in progress (`active`) and the latest finished ones (`recent`), optionally only those whose
+        metadata has these values."""
+        return self._request("GET", f"/api/sessions?limit={int(limit)}{_meta_query(metadata)}")
 
-    def usage(self, days: int = 30) -> dict:
-        """Call and minute totals for the last `days` days, with a per-day breakdown."""
-        return self._request("GET", f"/api/usage?days={int(days)}")
+    def usage(self, days: int = 30, metadata: Optional[dict] = None) -> dict:
+        """Call and minute totals for the last `days` days, with a per-day breakdown. `metadata` filters, e.g.
+        {"organizationId": "o1"}."""
+        return self._request("GET", f"/api/usage?days={int(days)}{_meta_query(metadata)}")
 
     def signaling_url(self, session_id: str, token: Optional[str] = None) -> str:
         scheme, _, host = self.base_url.partition("://")

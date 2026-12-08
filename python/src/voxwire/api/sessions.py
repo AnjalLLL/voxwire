@@ -1,7 +1,8 @@
 import asyncio
+import re
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -33,6 +34,25 @@ class SessionCreate(BaseModel):
     tool_webhook_url: Optional[str] = None
     webhook_url: Optional[str] = None
     record: bool = False
+    language: Optional[str] = Field(default=None, pattern=r"^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$")
+    max_seconds: Optional[int] = Field(default=None, ge=10)  # capped by MAX_CALL_SECONDS
+    tool_timeout_seconds: float = Field(default=10, gt=0, le=120)
+
+
+def _metadata_filter(request: Request) -> dict:
+    """?metadata.organizationId=o1 -> {"organizationId": "o1"}."""
+    out = {}
+    for k, v in request.query_params.items():
+        if k.startswith("metadata."):
+            name = k[len("metadata."):]
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name):
+                raise HTTPException(422, f"bad metadata key {name!r}")
+            out[name] = v
+    return out
+
+
+def _matches(metadata: dict, flt: dict) -> bool:
+    return all(str(metadata.get(k)) == v for k, v in flt.items())
 
 
 def new_session(req: SessionCreate, key: str, channel: str = "webrtc"):
@@ -77,15 +97,19 @@ def _any(session_id: str, key: str) -> dict:
 
 
 @router.get("/sessions")
-async def list_sessions(limit: int = 50, key: str = Depends(require_api_key)):
-    """Recent ended calls (from the call log) plus calls still in progress."""
-    live = [s.public() for s in sessions.all() if key == "dev" or s.api_key == key]
-    return {"active": [s for s in live if s["status"] != "ended"], "recent": store.recent(key, min(limit, 500))}
+async def list_sessions(request: Request, limit: int = 50, key: str = Depends(require_api_key)):
+    """Recent ended calls (from the call log) plus calls still in progress. Filter with ?metadata.<key>=<value>."""
+    flt = _metadata_filter(request)
+    live = [s.public() for s in sessions.all() if (key == "dev" or s.api_key == key) and _matches(s.metadata, flt)]
+    return {"active": [s for s in live if s["status"] != "ended"], "recent": store.recent(key, min(limit, 500), flt)}
 
 
 @router.get("/usage")
-async def get_usage(days: int = 30, key: str = Depends(require_api_key)):
-    return {**store.usage(key, min(days, 365)), "active_calls": sessions.active_count()}
+async def get_usage(request: Request, days: int = 30, key: str = Depends(require_api_key)):
+    flt = _metadata_filter(request)
+    active = sum(1 for s in sessions.all() if s.status == "active" and (key == "dev" or s.api_key == key)
+                 and _matches(s.metadata, flt)) if flt else sessions.active_count()
+    return {**store.usage(key, min(days, 365), flt), "active_calls": active}
 
 
 @router.get("/session/{session_id}")

@@ -4,6 +4,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- Tool webhooks now include the session's `metadata`, so your backend knows which user or tenant a tool call is for without looking it up.
+- Live captions: the server sends `{"type": "transcript", role, text, final}` over the signaling WebSocket while people speak, and the JS SDK emits them as `call.on('transcript', fn)`.
+- `language` on `POST /api/session` (BCP-47, e.g. `ne-NP`), passed to Gemini as the speech language code and to OpenAI as the transcription language.
+- Per-tenant usage: `GET /api/usage` and `GET /api/sessions` filter by metadata (`?metadata.organizationId=o1`). `VoxwireClient.usage()` and `list_sessions()` take `metadata=`.
+- `max_seconds` per session, a lower call limit than `MAX_CALL_SECONDS`, for web and phone calls.
+- `tool_timeout_seconds` per session (default 10, max 120).
+- The browser gets a `recording` message when the call is recorded (`call.on('recording', fn)`), so the UI can show an indicator.
+- SFU: the UDP port range is set by `PION_UDP_PORT_MIN` / `PION_UDP_PORT_MAX`, and the SFU reads `STUN_SERVER` and `TURN_*` instead of always using Google STUN.
+
 ### Fixed
 - Dashboard: the minutes-per-day chart now shows a bar for each of the last 30 days, with 0 for days without calls and today on the right. Before, it drew only the days that had calls, so a single day filled the whole card.
 
