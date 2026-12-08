@@ -6,20 +6,22 @@ Set these in `.env` or as environment variables. This table is generated from `p
 |---|---|---|
 | `GEMINI_API_KEY` | `None` | unset = echo mode |
 | `GEMINI_MODEL` | `"gemini-2.5-flash-native-audio-preview-09-2025"` |  |
-| `PION_GRPC_URL` | `"localhost:50051"` |  |
+| `PION_GRPC_URL` | `"localhost:50051"` | comma-separated for several SFUs; each new room or call goes to the least busy one and stays there |
 | `SFU_TIMEOUT_SECONDS` | `5.0` |  |
 | `ELEVENLABS_API_KEY` | `None` |  |
 | `ELEVENLABS_VOICE_ID` | `"21m00Tcm4TlvDq8ikWAM"` |  |
-| `STUN_SERVER` | `"stun:stun.l.google.com:19302"` |  |
-| `TURN_ENABLED` | `False` |  |
+| `STUN_SERVER` | `"stun:stun.l.google.com:19302"` | also read by the SFU |
+| `TURN_ENABLED` | `False` | the SFU also uses `TURN_URL` (comma-separated URLs, e.g. a `turns:…:443?transport=tcp` one) with the static `TURN_USERNAME` / `TURN_CREDENTIAL` |
 | `TURN_URL` | `""` |  |
 | `TURN_USERNAME` | `""` |  |
 | `TURN_CREDENTIAL` | `""` |  |
-| `VOXWIRE_API_KEYS` | `""` |  |
+| `VOXWIRE_API_KEYS` | `""` | comma-separated; `key:organizationId=o1` makes a [scoped key](api.md#scoped-api-keys) |
 | `VOXWIRE_SECRET` | `""` |  |
-| `VOXWIRE_CORS_ORIGINS` | `"*"` |  |
+| `VOXWIRE_CORS_ORIGINS` | `"*"` | set this to your web origins in production |
 | `MAX_CONCURRENT_CALLS` | `20` |  |
 | `MAX_CALL_SECONDS` | `1800` |  |
+| `MAX_ROOM_PARTICIPANTS` | `500` | across all rooms; over it, joins close with 4431 |
+| `ROOM_EMPTY_TIMEOUT_SECONDS` | `300` | a room with nobody in it for this long ends |
 | `SILENCE_TIMEOUT_SECONDS` | `0` | hang up after this long with no audio from either side; 0 = off |
 | `SESSION_TTL_SECONDS` | `600` |  |
 | `SESSION_CREATE_PER_MINUTE` | `60` |  |
@@ -38,3 +40,14 @@ Set these in `.env` or as environment variables. This table is generated from `p
 | `TURN_SECRET` | `""` |  |
 
 The SFU reads `PION_PUBLIC_IP`, the public IP it advertises in ICE candidates.
+
+## SFU
+
+The SFU container reads its own environment:
+
+| Variable | Default | |
+|---|---|---|
+| `PION_PUBLIC_IP` | | the public IP browsers reach (required behind Docker/NAT) |
+| `PION_UDP_PORT` | `5000` | every connection shares this one UDP port |
+| `PION_TCP_PORT` | off | ICE over TCP on this port, for networks that block UDP |
+| `STUN_SERVER`, `TURN_ENABLED`, `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` | | same as the server's. `TURN_URL` can list several URLs, comma-separated |

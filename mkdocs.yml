@@ -25,6 +25,7 @@ nav:
   - Quickstart: quickstart.md
   - How it works: concepts.md
   - Guides:
+      - Rooms (people together): rooms.md
       - Tools and webhooks: tools-and-webhooks.md
       - Phone calls: phone.md
       - Dashboard and usage: dashboard.md

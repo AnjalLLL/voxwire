@@ -29,3 +29,14 @@ def rate_limit(key: str) -> None:
     if len(window) >= settings.SESSION_CREATE_PER_MINUTE:
         raise HTTPException(429, "too many sessions created, slow down")
     window.append(now)
+
+
+def apply_scope(key: str, metadata: dict) -> dict:
+    """Stamp a scoped key's metadata value on what it creates; refuse a different value."""
+    scope = settings.key_scopes.get(key)
+    if not scope:
+        return metadata
+    field, value = scope
+    if field in metadata and str(metadata[field]) != value:
+        raise HTTPException(403, f"this API key may only use metadata.{field} = {value!r}")
+    return {**metadata, field: value}

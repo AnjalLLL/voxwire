@@ -17,9 +17,11 @@ OPENAI_RATE = 24000
 class OpenAIRealtimeClient:
     output_rate = OPENAI_RATE
 
-    def __init__(self, model=None, voice=None, tools=None, on_tool_call=None, on_transcript=None, on_interrupt=None):
+    def __init__(self, model=None, voice=None, language=None, tools=None, on_tool_call=None, on_transcript=None,
+                 on_interrupt=None):
         self.model = model or settings.OPENAI_REALTIME_MODEL
         self.voice = voice or "alloy"
+        self.language = language
         self.tools = tools or []
         self.on_tool_call = on_tool_call
         self.on_transcript = on_transcript
@@ -37,7 +39,10 @@ class OpenAIRealtimeClient:
                 "instructions": system_prompt,
                 "audio": {
                     "input": {"format": audio_fmt, "turn_detection": {"type": "server_vad"},
-                              "transcription": {"model": "whisper-1"}},
+                              "transcription": {"model": "whisper-1",
+                                                # transcription takes ISO-639-1 ("ne"), not "ne-NP"
+                                                **({"language": self.language.split("-")[0].lower()}
+                                                   if self.language else {})}},
                     "output": {"format": audio_fmt, "voice": self.voice},
                 },
                 "tools": [{"type": "function", **t} for t in self.tools],
@@ -103,6 +108,11 @@ class OpenAIRealtimeClient:
 
     async def get_response_audio(self) -> bytes:
         return await self._queue.get()
+
+    async def add_context(self, text: str):
+        """Mid-call context as a system message. Doesn't start a reply on its own."""
+        await self.ws.send(json.dumps({"type": "conversation.item.create", "item": {
+            "type": "message", "role": "system", "content": [{"type": "input_text", "text": text}]}}))
 
     async def close(self):
         if self._recv_task:

@@ -72,3 +72,30 @@ def test_cli_calls_and_usage(server, capsys):
     assert json.loads(capsys.readouterr().out)["path"] == "/api/sessions?limit=50"
     main(["usage", "--url", server, "--api-key", "k"])
     assert json.loads(capsys.readouterr().out)["path"] == "/api/usage?days=30"
+
+
+def test_room_methods_hit_the_right_routes(monkeypatch):
+    c = VoxwireClient("https://v.example.com", api_key="k")
+    calls = []
+
+    def fake(method, path, body=None):
+        calls.append((method, path, body))
+        return {"rooms": [], "signaling_path": "/ws/room/r1", "token": "t"}
+
+    monkeypatch.setattr(c, "_request", fake)
+    c.create_room("class", max_participants=30, metadata={"courseId": "c1"})
+    c.list_rooms({"organizationId": "o 1"})
+    tok = c.room_token("r1", "u1", is_moderator=True)
+    c.mute_participant("r1", "u1")
+    c.remove_participant("r1", "u1")
+    c.add_agent("r1", "You tutor physics.", listen="always", provider="echo")
+    c.remove_agent("r1")
+    c.end_room("r1")
+    c.update_session("s1", context="opened chapter 2")
+    assert tok["signaling_url"] == "wss://v.example.com/ws/room/r1"
+    assert [(m, p) for m, p, _ in calls] == [
+        ("POST", "/api/room"), ("GET", "/api/rooms?metadata.organizationId=o%201"), ("POST", "/api/room/r1/token"),
+        ("POST", "/api/room/r1/participants/u1/mute"), ("POST", "/api/room/r1/participants/u1/remove"),
+        ("POST", "/api/room/r1/agent"), ("DELETE", "/api/room/r1/agent"), ("DELETE", "/api/room/r1"),
+        ("PATCH", "/api/session/s1")]
+    assert calls[2][2] == {"identity": "u1", "is_moderator": True}

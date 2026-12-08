@@ -14,7 +14,7 @@ ENV
 docker compose up -d
 ```
 
-Open UDP ports **5000–5100** on your firewall for media.
+Open port **5000** on your firewall, UDP and TCP, for media. Every call and room shares that one UDP port, so the port count doesn't limit how many people connect. TCP is the fallback for networks that block UDP. Many school and office networks allow only 443, so run TURN with a `turns:…:443?transport=tcp` URL for those (the `turn` profile below).
 
 ## Profiles
 
@@ -32,12 +32,22 @@ TURN is what makes calls work behind strict corporate networks and some mobile c
 
 ## Sizing
 
-Run `scripts/loadtest.py` against your server to measure session setup. The concurrent call limit is `MAX_CONCURRENT_CALLS`. Each call holds one connection to the AI provider, so provider rate limits usually hit before CPU does.
+**AI calls.** Run `scripts/loadtest.py` against your server to measure session setup. The concurrent call limit is `MAX_CONCURRENT_CALLS`. Each call holds one connection to the AI provider, so provider rate limits usually hit before CPU does.
+
+**Rooms.** The SFU forwards packets without decoding them, so the limit is mostly outgoing bandwidth. Each participant receives every other participant's audio at about 40 kbit/s (Opus plus overhead), so the SFU sends roughly:
+
+- audio: `participants × (others in the room) × 40 kbit/s`. For 100 people in five rooms of 20, that is 100 × 19 × 40 kbit/s ≈ 76 Mbit/s.
+- video: for each viewer, the layer it asked for: about 150 kbit/s low, 500 kbit/s medium and 1.5 Mbit/s high per camera, and up to 2.5 Mbit/s per screen share.
+
+In our test, 8 people in one room with 3 cameras on `low` took 570–620 kbit/s each. A 4-vCPU server with 1 Gbit/s uplink should comfortably hold the 100-person pilot. That is an estimate, not a load test: check `voxwire_sfu_bytes_sent` and CPU in your own deployment. An agent in a room costs more than plain forwarding, because the SFU decodes every voice it listens to.
+
+**More SFUs.** List them all in `PION_GRPC_URL=sfu1:50051,sfu2:50051`. Each new room or call goes to the SFU with the fewest, and stays there for its whole life. Every SFU needs its own public IP and media port. The Python server keeps rooms and sessions in memory, so run one server process in front of the SFUs.
 
 ## Checklist
 
 - [ ] `VOXWIRE_API_KEYS` and `VOXWIRE_SECRET` set
 - [ ] HTTPS (the `https` profile, or your own proxy)
-- [ ] `VOXWIRE_CORS_ORIGINS` limited to your domains
-- [ ] `PION_PUBLIC_IP` set to the public IP, and UDP 5000–5100 open
+- [ ] `VOXWIRE_CORS_ORIGINS` set to your web origins (the default `*` is for development)
+- [ ] `PION_PUBLIC_IP` set to the public IP, and port 5000 open (UDP and TCP)
+- [ ] scoped API keys (`key:organizationId=…`) if one key serves several tenants
 - [ ] TURN for users behind strict NAT

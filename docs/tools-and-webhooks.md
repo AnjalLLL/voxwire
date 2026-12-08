@@ -20,10 +20,10 @@ vx.create_session(
 Your webhook receives:
 
 ```json
-{"session_id": "…", "tool": "book_appointment", "arguments": {"name": "Ana", "day": "Monday"}}
+{"session_id": "…", "tool": "book_appointment", "arguments": {"name": "Ana", "day": "Monday"}, "metadata": {"userId": "u1"}}
 ```
 
-Reply with any JSON object, for example `{"confirmed": true, "time": "10:00"}`. If the call fails or takes longer than 10 s, the model gets `{"error": "…"}` and can tell the caller.
+Reply with any JSON object, for example `{"confirmed": true, "time": "10:00"}`. If the call fails or takes longer than `tool_timeout_seconds` (default 10), the model gets `{"error": "…"}` and can tell the caller.
 
 ## Call events
 
@@ -35,7 +35,7 @@ Set `webhook_url` on the session, or `WEBHOOK_URL` for the whole server, to rece
 | `call.ended` | Call finished | the session, with `duration_seconds` and `end_reason` |
 | `transcript.ready` | After `call.ended`, if anything was said | `{session_id, transcript: [{role, text, t}]}` |
 
-Each event is retried 3 times with backoff.
+Each event is retried 3 times with backoff. Rooms send their own events (`room.started`, `participant.joined`, `participant.left`, `room.ended`): see [Rooms](rooms.md#webhooks).
 
 ## Verifying signatures
 

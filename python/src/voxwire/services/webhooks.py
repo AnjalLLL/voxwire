@@ -31,10 +31,15 @@ async def _post(url: str, payload: dict, timeout: float) -> dict:
             return json.loads(text) if text else {}
 
 
-async def call_tool(url: str, session_id: str, name: str, args: dict) -> dict:
+async def call_tool(url: str, session_id: str, name: str, args: dict, metadata: dict | None = None,
+                    timeout: float = 10) -> dict:
     """Run one tool call on the developer's webhook. Errors go back to the model as {"error": ...}."""
+    body = {"session_id": session_id, "tool": name, "arguments": args, "metadata": metadata or {}}
     try:
-        return await _post(url, {"session_id": session_id, "tool": name, "arguments": args}, timeout=10)
+        return await _post(url, body, timeout=timeout)
+    except asyncio.TimeoutError:
+        logger.warning(f"[{session_id}] tool {name} timed out after {timeout}s")
+        return {"error": f"tool call timed out after {timeout} seconds"}
     except Exception as e:
         logger.warning(f"[{session_id}] tool {name} failed: {e}")
         return {"error": f"tool call failed: {e}"}

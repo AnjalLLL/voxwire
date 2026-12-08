@@ -31,6 +31,7 @@ class AudioPipeline:
             session.provider,
             model=session.model,
             voice=session.voice,
+            language=session.language,
             tools=session.tools,
             on_tool_call=self._tool_call if session.tools else None,
             on_transcript=lambda role, text: sessions.add_transcript(session, role, text),
@@ -41,7 +42,8 @@ class AudioPipeline:
 
     async def _tool_call(self, name: str, args: dict) -> dict:
         logger.info(f"[{self.session_id}] tool call {name}")
-        return await webhooks.call_tool(self.session.tool_webhook_url, self.session_id, name, args)
+        s = self.session
+        return await webhooks.call_tool(s.tool_webhook_url, s.id, name, args, s.metadata, s.tool_timeout_seconds)
 
     async def _interrupted(self):
         """The caller talked over the AI. Transports that buffer audio ahead (phone) can flush it."""

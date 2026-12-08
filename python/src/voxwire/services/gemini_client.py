@@ -15,10 +15,12 @@ class GeminiLiveClient:
 
     output_rate = GEMINI_OUTPUT_RATE
 
-    def __init__(self, model=None, voice=None, tools=None, on_tool_call=None, on_transcript=None, on_interrupt=None):
+    def __init__(self, model=None, voice=None, language=None, tools=None, on_tool_call=None, on_transcript=None,
+                 on_interrupt=None):
         self.client = genai.Client(api_key=settings.GEMINI_API_KEY, http_options={"api_version": "v1beta"})
         self.model = model or settings.GEMINI_MODEL
         self.voice = voice
+        self.language = language
         self.tools = tools or []
         self.on_tool_call = on_tool_call
         self.on_transcript = on_transcript
@@ -36,9 +38,11 @@ class GeminiLiveClient:
             input_audio_transcription=types.AudioTranscriptionConfig(),
             output_audio_transcription=types.AudioTranscriptionConfig(),
         )
-        if self.voice:
+        if self.voice or self.language:
             config.speech_config = types.SpeechConfig(
                 voice_config=types.VoiceConfig(prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=self.voice))
+                if self.voice else None,
+                language_code=self.language,
             )
         if self.tools:
             config.tools = [types.Tool(function_declarations=[
@@ -103,6 +107,11 @@ class GeminiLiveClient:
     async def get_response_audio(self) -> bytes:
         return await self._response_queue.get()
 
+    async def add_context(self, text: str):
+        """Mid-call context (e.g. the page the student opened). Doesn't start a reply on its own."""
+        await self.session.send_client_content(
+            turns=types.Content(role="user", parts=[types.Part(text=f"[Context update] {text}")]), turn_complete=False)
+
     async def close(self):
         if self._recv_task:
             self._recv_task.cancel()
@@ -126,6 +135,9 @@ class EchoClient:
 
     async def get_response_audio(self) -> bytes:
         return await self._queue.get()
+
+    async def add_context(self, text: str):
+        pass
 
     async def close(self):
         pass

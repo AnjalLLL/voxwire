@@ -8,7 +8,7 @@ Phone ──Twilio Media Stream (μ-law 8k)────────────�
 ```
 
 - **Server** (`python/`, FastAPI): the REST API, WebSocket signaling, auth, sessions, and the audio pipeline to the AI provider. It also runs tool calls and sends webhooks.
-- **SFU** (`sfu/`, Go/Pion): terminates WebRTC, decodes and encodes Opus, and resamples between 48 kHz and 16 kHz.
+- **SFU** (`sfu/`, Go/Pion): terminates WebRTC. For AI calls it decodes and encodes Opus and resamples between 48 kHz and 16 kHz. In [rooms](rooms.md) it forwards each participant's RTP to the others without decoding it, choosing a simulcast layer per viewer. For a room's AI agent, it decodes and mixes the voices the agent listens to.
 - **AI provider**: Gemini Live (16 kHz in, 24 kHz out), OpenAI Realtime (24 kHz both ways), or echo.
 
 ## Call lifecycle

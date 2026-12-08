@@ -85,7 +85,8 @@ async def media_stream(websocket: WebSocket, session_id: str):
         sessions.start(session, websocket)
         pipeline = AudioPipeline(session, bridge, websocket)
         asyncio.create_task(pipeline.run())
-        deadline = asyncio.get_running_loop().time() + settings.MAX_CALL_SECONDS
+        deadline = asyncio.get_running_loop().time() + min(session.max_seconds or settings.MAX_CALL_SECONDS,
+                                                           settings.MAX_CALL_SECONDS)
         while True:
             timeout = deadline - asyncio.get_running_loop().time()
             msg = json.loads(await asyncio.wait_for(websocket.receive_text(), timeout))

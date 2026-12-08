@@ -15,7 +15,10 @@ Every `/api/*` route needs `Authorization: Bearer <key>` when `VOXWIRE_API_KEYS`
 | `metadata` | object | your own data, returned everywhere |
 | `tools`, `tool_webhook_url` | list, url | see [Tools](tools-and-webhooks.md) |
 | `webhook_url` | url | call events |
-| `record` | bool | needs `RECORDINGS_DIR` |
+| `record` | bool | needs `RECORDINGS_DIR`. The browser gets a `recording` message so it can show an indicator |
+| `language` | string | BCP-47 code such as `"ne-NP"` or `"en-US"`. Gemini gets it as `speech_config.language_code`; OpenAI uses the base code (`"ne"`) for transcription and detects the spoken language itself. Some Gemini native-audio models reject codes they don't support, which ends the call with 1011, so test your language and model together. Unset: the provider detects the language |
+| `max_seconds` | int | end this call (code 4408) after this many seconds; capped by `MAX_CALL_SECONDS` |
+| `tool_timeout_seconds` | number | how long a tool webhook may take (default 10, max 120) |
 
 Returns the session plus `token`, `ice_servers` (and `signaling_url` when you use an SDK). Fails with 429 when you hit the rate limit or the concurrent call limit.
 
@@ -26,9 +29,30 @@ Returns the session plus `token`, `ice_servers` (and `signaling_url` when you us
 | GET | `/api/session/{id}` | status, duration, provider, end_reason, metadata. Works for live and ended calls |
 | GET | `/api/session/{id}/transcript` | `{transcript: [{role, text, t}]}` |
 | GET | `/api/session/{id}/recording/{user\|ai}` | WAV |
+| PATCH | `/api/session/{id}` | `{context}` tells the AI something mid-call (for example the page the student opened). It doesn't start a reply. `{metadata}` merges metadata. 409 for context before the call starts |
 | DELETE | `/api/session/{id}` | ends a live call |
-| GET | `/api/sessions` | active and recent calls |
-| GET | `/api/usage?days=30` | calls and minutes |
+| GET | `/api/sessions` | active and recent calls. Filter by metadata: `?metadata.organizationId=o1` |
+| GET | `/api/usage?days=30` | calls and minutes. Takes the same `metadata.<key>=<value>` filters, so you can count usage per tenant |
 | POST | `/api/call` | outbound phone call, see [Phone](phone.md) |
+
+## Rooms
+
+See [Rooms](rooms.md) for the guide.
+
+| Method | Path | Body / notes |
+|---|---|---|
+| POST | `/api/room` | `{name, max_participants (1–1000, default 50), metadata, webhook_url, empty_timeout_seconds}` → the room |
+| GET | `/api/rooms` | active rooms; filter with `?metadata.<key>=<value>` |
+| GET | `/api/room/{id}` | status and `participants` (`identity, name, metadata, muted, muted_by_moderator, is_agent, joined_at, …`) |
+| DELETE | `/api/room/{id}` | ends it for everyone (each browser gets `room_ended`, close 4000) |
+| POST | `/api/room/{id}/token` | `{identity, name, can_publish, can_subscribe, is_moderator, ttl_seconds, metadata}` → `{token, expires_at, signaling_path, ice_servers}` |
+| POST | `/api/room/{id}/participants/{identity}/mute` | `{muted: true}`; the SFU stops forwarding their audio |
+| POST | `/api/room/{id}/participants/{identity}/remove` | disconnects them and revokes their pass for this room |
+| POST | `/api/room/{id}/agent` | `POST /api/session` fields plus `{identity, name, listen: "push_to_talk" \| "always"}` → the agent's session |
+| DELETE | `/api/room/{id}/agent` | removes the agent |
+
+## Scoped API keys
+
+`VOXWIRE_API_KEYS` entries can carry a scope: `key:organizationId=o1`. A scoped key stamps that value on the metadata of every session and room it creates, and gets 403 if you send a different one. Every key, scoped or not, only sees its own sessions and rooms, so a leaked scoped key can't touch other organizations' work.
 | GET | `/api/health` | `{status, version, active_calls}`, no auth needed |
 | GET | `/metrics` | Prometheus |

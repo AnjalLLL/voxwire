@@ -24,8 +24,11 @@ services:
     image: ghcr.io/anjallll/voxwire-sfu:${VOXWIRE_VERSION:-latest}
     restart: unless-stopped
     ports:
-      - "5000-5100:5000-5100/udp"
+      - "5000:5000/udp"  # all media on one UDP port
+      - "5000:5000/tcp"  # ICE over TCP, for networks that block UDP
+    env_file: .env  # STUN_SERVER / TURN_* are shared with the server
     environment:
+      - PION_TCP_PORT=5000
       - PION_PUBLIC_IP=${PION_PUBLIC_IP:?set PION_PUBLIC_IP in .env}
 
   caddy:
