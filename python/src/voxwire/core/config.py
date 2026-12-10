@@ -6,7 +6,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: Optional[str] = None  # unset = echo mode
     GEMINI_MODEL: str = "gemini-2.5-flash-native-audio-preview-09-2025"
 
-    PION_GRPC_URL: str = "localhost:50051"
+    PION_GRPC_URL: str = "localhost:50051"  # comma-separated for several SFUs; each room or call is pinned to one
     SFU_TIMEOUT_SECONDS: float = 5.0
 
     ELEVENLABS_API_KEY: Optional[str] = None
@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Signs per-call tokens. Empty = random per process (tokens die on restart); set it in production.
     VOXWIRE_SECRET: str = ""
     VOXWIRE_CORS_ORIGINS: str = "*"
+    # Without API keys and a secret, `voxwire serve` binds to localhost only (or refuses a public --host).
+    # VOXWIRE_DEV=1 allows it anyway: for local Docker and trying things out, never production.
+    VOXWIRE_DEV: bool = False
 
     MAX_CONCURRENT_CALLS: int = 20
     MAX_CALL_SECONDS: int = 1800
@@ -30,6 +33,10 @@ class Settings(BaseSettings):
     SESSION_TTL_SECONDS: int = 600
     SESSION_CREATE_PER_MINUTE: int = 60
     LOG_FORMAT: str = "text"  # "text" or "json"
+
+    # Rooms
+    MAX_ROOM_PARTICIPANTS: int = 500  # across all rooms on this server
+    ROOM_EMPTY_TIMEOUT_SECONDS: int = 300  # default for rooms that don't set empty_timeout_seconds
 
     OPENAI_API_KEY: Optional[str] = None
     OPENAI_REALTIME_MODEL: str = "gpt-realtime"
@@ -51,7 +58,22 @@ class Settings(BaseSettings):
 
     @property
     def api_keys(self) -> set[str]:
-        return {k.strip() for k in self.VOXWIRE_API_KEYS.split(",") if k.strip()}
+        return set(self.key_scopes)
+
+    @property
+    def key_scopes(self) -> dict[str, Optional[tuple[str, str]]]:
+        """"key" or "key:organizationId=o1". A scoped key only creates and sees work whose metadata has that value."""
+        out = {}
+        for entry in self.VOXWIRE_API_KEYS.split(","):
+            key, _, scope = entry.strip().partition(":")
+            if key:
+                field, _, value = scope.partition("=")
+                out[key] = (field, value) if field and value else None
+        return out
+
+    @property
+    def sfu_urls(self) -> list[str]:
+        return [u.strip() for u in self.PION_GRPC_URL.split(",") if u.strip()]
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

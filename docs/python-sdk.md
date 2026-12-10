@@ -10,12 +10,28 @@ from voxwire import VoxwireClient, VoxwireError
 
 vx = VoxwireClient("https://voice.example.com", api_key="…", timeout=10)
 s = vx.create_session("You are helpful.", provider="openai", voice="alloy", metadata={"user": 42})
+# or with your user's own key (used for this call only, never stored):
+s = vx.create_session("You are helpful.", provider="gemini", provider_api_key=user_gemini_key)
 s["signaling_url"], s["ice_servers"], s["token"]
 vx.get_session(s["session_id"])     # status, duration…
 vx.end_session(s["session_id"])     # hang up
 vx.health()
 vx.list_sessions(limit=20)          # {"active": [...], "recent": [...]}
 vx.usage(days=7)                    # calls, minutes, per_day
+```
+
+Rooms (see [Rooms](rooms.md)):
+
+```python
+room = vx.create_room("Physics 101", key="course-c1", max_participants=40, metadata={"courseId": "c1"})  # find-or-create
+p = vx.room_token(room["room_id"], identity="u1", name="Asha", is_moderator=False)  # token, signaling_url, ice_servers
+vx.list_rooms({"courseId": "c1"}); vx.get_room(room["room_id"])
+vx.mute_participant(room["room_id"], "u1"); vx.remove_participant(room["room_id"], "u1")
+vx.revoke_identity("u1")  # all passes issued so far for u1, in every room, stop working
+vx.add_agent(room["room_id"], "You are the tutor.", listen="push_to_talk"); vx.remove_agent(room["room_id"])
+vx.end_room(room["room_id"])
+vx.update_session(s["session_id"], context="The student opened chapter 3.")
+vx.usage(days=30, metadata={"organizationId": "o1"})   # per tenant
 ```
 
 `create_session` takes the same fields as [`POST /api/session`](api.md). Errors raise `VoxwireError`.

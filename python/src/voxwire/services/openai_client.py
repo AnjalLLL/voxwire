@@ -17,9 +17,12 @@ OPENAI_RATE = 24000
 class OpenAIRealtimeClient:
     output_rate = OPENAI_RATE
 
-    def __init__(self, model=None, voice=None, tools=None, on_tool_call=None, on_transcript=None, on_interrupt=None):
+    def __init__(self, model=None, voice=None, language=None, tools=None, on_tool_call=None, on_transcript=None,
+                 on_interrupt=None, api_key=None):
+        self.api_key = api_key or settings.OPENAI_API_KEY
         self.model = model or settings.OPENAI_REALTIME_MODEL
         self.voice = voice or "alloy"
+        self.language = language
         self.tools = tools or []
         self.on_tool_call = on_tool_call
         self.on_transcript = on_transcript
@@ -37,7 +40,10 @@ class OpenAIRealtimeClient:
                 "instructions": system_prompt,
                 "audio": {
                     "input": {"format": audio_fmt, "turn_detection": {"type": "server_vad"},
-                              "transcription": {"model": "whisper-1"}},
+                              "transcription": {"model": "whisper-1",
+                                                # transcription takes ISO-639-1 ("ne"), not "ne-NP"
+                                                **({"language": self.language.split("-")[0].lower()}
+                                                   if self.language else {})}},
                     "output": {"format": audio_fmt, "voice": self.voice},
                 },
                 "tools": [{"type": "function", **t} for t in self.tools],
@@ -48,7 +54,7 @@ class OpenAIRealtimeClient:
         logger.info(f"Connecting to OpenAI Realtime with model {self.model}")
         self.ws = await websockets.connect(
             f"wss://api.openai.com/v1/realtime?model={self.model}",
-            additional_headers={"Authorization": f"Bearer {settings.OPENAI_API_KEY}"},
+            additional_headers={"Authorization": f"Bearer {self.api_key}"},
             max_size=None,
         )
         await self.ws.send(json.dumps(self.session_config(system_prompt)))
@@ -59,9 +65,10 @@ class OpenAIRealtimeClient:
             async for raw in self.ws:
                 await self.handle(json.loads(raw))
         except asyncio.CancelledError:
-            pass
+            return
         except Exception as e:
             logger.error(f"Error in OpenAI receive loop: {e}")
+        self._queue.put_nowait(None)  # the connection is gone (error or closed): tells the pipeline to end the call
 
     async def handle(self, ev: dict):
         t = ev.get("type", "")
@@ -101,8 +108,14 @@ class OpenAIRealtimeClient:
         except Exception as e:
             logger.error(f"Error sending audio to OpenAI: {e}")
 
-    async def get_response_audio(self) -> bytes:
+    async def get_response_audio(self) -> bytes | None:
+        """The next audio chunk, or None once the connection to OpenAI is lost."""
         return await self._queue.get()
+
+    async def add_context(self, text: str):
+        """Mid-call context as a system message. Doesn't start a reply on its own."""
+        await self.ws.send(json.dumps({"type": "conversation.item.create", "item": {
+            "type": "message", "role": "system", "content": [{"type": "input_text", "text": text}]}}))
 
     async def close(self):
         if self._recv_task:

@@ -9,8 +9,8 @@ import (
 
 	"github.com/AnjalLLL/voxwire/sfu/audio"
 
-	"github.com/pion/webrtc/v3"
-	"github.com/pion/webrtc/v3/pkg/media"
+	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
 )
 
 const frameBytes48k = 960 * 2 // 20ms of 48kHz mono int16, the only frame size we hand to Opus
@@ -25,6 +25,7 @@ type Session struct {
 	closeOnce      sync.Once
 	mu             sync.Mutex
 	outBuf         []byte
+	resampler      *audio.Resampler // reused while the AI's sample rate stays the same
 }
 
 func NewSession(id string) *Session {
@@ -46,11 +47,10 @@ func (s *Session) ProcessOffer(sdp string) (string, error) {
 	}
 	s.peerConnection = pc
 
-	audioTrack, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus}, "audio", "pion")
+	audioTrack, err := s.StartPlayback("audio", "pion")
 	if err != nil {
 		return "", err
 	}
-	s.audioTrack = audioTrack
 	if _, err = pc.AddTrack(audioTrack); err != nil {
 		return "", err
 	}
@@ -67,9 +67,19 @@ func (s *Session) ProcessOffer(sdp string) (string, error) {
 		return "", err
 	}
 	<-gathered
-
-	go s.playbackLoop()
 	return pc.LocalDescription().SDP, nil
+}
+
+// StartPlayback creates the track the AI speaks on and starts pacing audio onto it.
+// A room agent has no peer connection of its own: the room forwards this track to everyone.
+func (s *Session) StartPlayback(trackID, streamID string) (*webrtc.TrackLocalStaticSample, error) {
+	t, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2}, trackID, streamID)
+	if err != nil {
+		return nil, err
+	}
+	s.audioTrack = t
+	go s.playbackLoop()
+	return t, nil
 }
 
 func (s *Session) AddIceCandidate(candidateJSON string) {
@@ -89,10 +99,16 @@ func (s *Session) AddIceCandidate(candidateJSON string) {
 
 // PlayAudio takes PCM at any rate, resamples to 48kHz and queues exact 20ms frames.
 func (s *Session) PlayAudio(pcmData []byte, sampleRate int) {
-	resampler, _ := audio.NewResampler(sampleRate, 48000)
-	pcm48, _ := resampler.ResampleReal(pcmData)
-
 	s.mu.Lock()
+	if s.resampler == nil || s.resampler.From() != sampleRate {
+		s.resampler, _ = audio.NewResampler(sampleRate, 48000) // never fails
+	}
+	pcm48, err := s.resampler.ResampleReal(pcmData)
+	if err != nil {
+		s.mu.Unlock()
+		log.Printf("[%s] resample %d Hz: %v", s.ID, sampleRate, err)
+		return
+	}
 	s.outBuf = append(s.outBuf, pcm48...)
 	var frames [][]byte
 	for len(s.outBuf) >= frameBytes48k {

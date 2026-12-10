@@ -7,8 +7,9 @@ from voxwire.core.config import settings
 logger = logging.getLogger(__name__)
 
 class PionClient:
-    def __init__(self):
-        self.channel = grpc.aio.insecure_channel(settings.PION_GRPC_URL)
+    def __init__(self, url: str | None = None):
+        self.url = url or settings.sfu_urls[0]
+        self.channel = grpc.aio.insecure_channel(self.url)
         self.stub = sfu_pb2_grpc.SFUServiceStub(self.channel)
         # Unary calls only; the audio streams live as long as the call.
         self.timeout = settings.SFU_TIMEOUT_SECONDS
@@ -56,5 +57,23 @@ class PionClient:
         except Exception as e:
             logger.error(f"Error ending Pion session: {e}")
 
+    def room_signal(self):
+        """One participant's signaling stream: write the join, then relay JSON both ways."""
+        return self.stub.RoomSignal()
+
+    async def room_control(self, action: str, **fields) -> dict:
+        res = await self.stub.RoomControl(sfu_pb2.Json(json=json.dumps({"action": action, **fields})),
+                                          timeout=self.timeout)
+        return json.loads(res.json)
+
     async def close(self):
         await self.channel.close()
+
+
+# How many rooms and calls each SFU holds, to pin new ones to the least busy. Calls and rooms stay on
+# their SFU for life. shortcut: counts live in this process; several API servers would need shared state.
+sfu_load: dict[str, int] = {}
+
+
+def pick_sfu() -> str:
+    return min(settings.sfu_urls, key=lambda u: sfu_load.get(u, 0))

@@ -140,3 +140,24 @@ def test_no_deprecated_on_event_handlers():
     assert app.router.on_startup == []
     assert app.router.on_shutdown == []
 
+
+
+def test_ready_reports_unreachable_sfu(client, monkeypatch):
+    async def down(self, action, **fields):
+        raise ConnectionError("no SFU")
+    monkeypatch.setattr(PionClient, "room_control", down)
+    r = client.get("/api/ready")
+    assert r.status_code == 503 and r.json() == {"status": "sfu_unreachable", "sfus": 1, "sfus_up": 0}
+
+    async def up(self, action, **fields):
+        return {"rooms": 0}
+    monkeypatch.setattr(PionClient, "room_control", up)
+    assert client.get("/api/ready").json()["status"] == "ready"
+
+
+def test_unexpected_errors_are_json(client, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("bug")
+    monkeypatch.setattr(sessions, "active_count", boom)
+    r = TestClient(app, raise_server_exceptions=False).get("/api/health")
+    assert r.status_code == 500 and r.json()["code"] == "internal_error"

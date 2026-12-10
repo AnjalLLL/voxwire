@@ -2,6 +2,7 @@
 
 shortcut: single-process memory store; move to Redis for multi-node (plans phase 04).
 """
+import asyncio
 import hashlib
 import hmac
 import time
@@ -27,8 +28,12 @@ class Session:
     tool_webhook_url: Optional[str] = None
     webhook_url: Optional[str] = None
     record: bool = False
+    language: Optional[str] = None  # BCP-47, e.g. "ne-NP"; None = provider decides
+    max_seconds: Optional[int] = None  # per-call cap, never above MAX_CALL_SECONDS
+    tool_timeout_seconds: float = 10
     metadata: dict = field(default_factory=dict)
     api_key: str = "dev"
+    provider_api_key: Optional[str] = field(default=None, repr=False)  # the caller's own AI key; memory only
     channel: str = "webrtc"  # webrtc / phone
     transcript: list = field(default_factory=list)  # [{role, text, t}]
     end_reason: Optional[str] = None
@@ -37,6 +42,12 @@ class Session:
     started_at: Optional[float] = None
     ended_at: Optional[float] = None
     ws: Any = None  # live WebSocket while active, so DELETE can hang up
+    pipeline: Any = None  # live AudioPipeline, so PATCH can add context
+    sfu_url: Optional[str] = None
+    room_id: Optional[str] = None  # set for an AI agent inside a room
+    agent_identity: Optional[str] = None
+    speaker: Optional[str] = None  # room agents: who the AI is hearing now
+    _finalized: int = 0  # transcript lines already sent to the browser as final
 
     @property
     def duration(self) -> float:
@@ -74,6 +85,30 @@ def verify_token(session_id: str, token: Optional[str]) -> bool:
     return hmac.compare_digest(sig, good)
 
 
+def _send(ws, msg: dict) -> None:
+    async def send():
+        try:
+            await ws.send_json(msg)
+        except Exception:
+            pass  # the call is closing
+    asyncio.get_running_loop().create_task(send())
+
+
+def _push_transcript(s: Session) -> None:
+    """Live captions: earlier lines go out once as final, the line being spoken as final: false."""
+    while s._finalized < len(s.transcript) - 1:
+        _send(s.ws, _caption(s.transcript[s._finalized], True))
+        s._finalized += 1
+    _send(s.ws, _caption(s.transcript[-1], False))
+
+
+def _caption(line: dict, final: bool) -> dict:
+    msg = {"type": "transcript", "role": line["role"], "text": line["text"], "final": final}
+    if "identity" in line:
+        msg["identity"] = line["identity"]
+    return msg
+
+
 class SessionManager:
     def __init__(self):
         self._sessions: dict[str, Session] = {}
@@ -108,11 +143,18 @@ class SessionManager:
 
     def add_transcript(self, s: Session, role: str, text: str) -> None:
         """Providers stream text in fragments; merge consecutive fragments from the same speaker."""
-        if s.transcript and s.transcript[-1]["role"] == role:
-            s.transcript[-1]["text"] += text
+        identity = (s.speaker if role == "user" else s.agent_identity) if s.room_id else None
+        last = s.transcript[-1] if s.transcript else None
+        if last and last["role"] == role and last.get("identity") == identity:
+            last["text"] += text
         else:
             t = round(time.time() - (s.started_at or time.time()), 1)
-            s.transcript.append({"role": role, "text": text, "t": t})
+            line = {"role": role, "text": text, "t": t}
+            if identity:
+                line["identity"] = identity
+            s.transcript.append(line)
+        if s.ws is not None and s.channel in ("webrtc", "room"):
+            _push_transcript(s)
 
     def finish(self, s: Session, reason: str = "hangup") -> None:
         if s.status == "ended":
@@ -120,7 +162,7 @@ class SessionManager:
         s.end_reason = reason
         s.ended_at = time.time()
         was_active = s.status == "active"
-        s.status, s.ws = "ended", None
+        s.status, s.ws, s.provider_api_key = "ended", None, None
         store.save(s)
         if was_active:
             self.call_seconds_sum += s.duration
