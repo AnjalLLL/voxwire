@@ -47,8 +47,12 @@ def test_create_session_adds_signaling_url(server):
 
 
 def test_errors_raise(server):
-    with pytest.raises(VoxwireError, match="500"):
+    with pytest.raises(VoxwireError, match="500") as e:
         VoxwireClient(server).health()
+    assert e.value.status == 500 and e.value.retryable
+    with pytest.raises(VoxwireError) as e:
+        VoxwireClient("http://127.0.0.1:1").health()
+    assert e.value.status is None and e.value.retryable
 
 
 def test_https_maps_to_wss():

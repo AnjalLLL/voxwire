@@ -197,7 +197,28 @@ test('a refused pass rejects joinRoom with the reason', async () => {
   const p = joinRoom('ws://x/ws/room/r1', { token: 'bad', ...env() });
   await tick();
   FakeWS.all.at(-1).serverClose(4401);
-  await assert.rejects(p, /invalid_token/);
+  await assert.rejects(p, e => e.reason === 'invalid_token' && e.code === 4401 && e.retryable === false);
+  assert.equal(FakeWS.all.length, 1); // never retried
+});
+
+test('a temporary join failure is retried, then succeeds', async () => {
+  FakeWS.all = [];
+  const p = joinRoom('ws://x/ws/room/r1', { token: 'T', ...env() });
+  await tick();
+  FakeWS.all.at(-1).serverClose(1011);
+  await tick(600);
+  assert.equal(FakeWS.all.length, 2);
+  FakeWS.all.at(-1).serverSend(joined());
+  assert.equal((await p).identity, 'me');
+});
+
+test('a failing getToken rejects with token_error after its attempts', async () => {
+  FakeWS.all = [];
+  let calls = 0;
+  const p = joinRoom('ws://x/ws/room/r1', { getToken: async () => { calls++; throw new Error('Internal Server Error'); },
+    joinAttempts: 2, ...env() });
+  await assert.rejects(p, e => e.reason === 'token_error' && e.retryable && e.cause.message === 'Internal Server Error');
+  assert.equal(calls, 2);
 });
 
 test('a listen-only pass never asks for the microphone', async () => {

@@ -4,6 +4,19 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- `GET /api/ready`: 200 when every SFU answers over gRPC, 503 otherwise. Both Docker images have a `HEALTHCHECK` (the server checks `/api/ready`, the SFU its gRPC port with `pion-sfu healthcheck`).
+- `js/e2e/room-bench.mjs`: a room load test. Bot browsers publish a real microphone through the SFU and it reports join time, packet loss, jitter and the SFU's counters.
+- `joinRoom()` retries a first join that failed for a temporary reason (network, server error, `getToken` throwing), up to `joinAttempts` (default 3), and rejects with `{code, reason, retryable}` (`JoinRoomError` in the types). A failing `getToken` is reported as `token_error`, with its error as `cause`.
+- The Python client's `VoxwireError` has `status` and `retryable`.
+
+### Changed
+- The SFU signs time-limited TURN credentials from `TURN_SECRET` (coturn `use-auth-secret`), like the server does for browsers. Before, it only read the static `TURN_USERNAME` / `TURN_CREDENTIAL`.
+- Unexpected server errors are JSON (`{"detail": "internal server error", "code": "internal_error"}`) instead of the plain text "Internal Server Error".
+
+### Removed
+- The unused `sfu/webrtc` package (a hard-coded STUN configuration nothing imported).
+
 ## [0.5.1] - 2026-12-08
 
 ### Fixed

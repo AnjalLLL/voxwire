@@ -11,7 +11,16 @@ from typing import Optional
 
 
 class VoxwireError(Exception):
-    """Raised when the server returns an error or cannot be reached."""
+    """Raised when the server returns an error or cannot be reached.
+
+    `status` is the HTTP status (None when the server could not be reached); `retryable` is True for
+    network errors, 429 and 5xx, where trying again later can work.
+    """
+
+    def __init__(self, message: str, status: Optional[int] = None):
+        super().__init__(message)
+        self.status = status
+        self.retryable = status is None or status == 429 or status >= 500
 
 
 def _meta_query(metadata: Optional[dict]) -> str:
@@ -34,7 +43,7 @@ class VoxwireClient:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 return json.loads(resp.read() or b"{}")
         except urllib.error.HTTPError as e:
-            raise VoxwireError(f"{method} {path} failed: {e.code} {e.read().decode(errors='replace')}") from e
+            raise VoxwireError(f"{method} {path} failed: {e.code} {e.read().decode(errors='replace')}", e.code) from e
         except urllib.error.URLError as e:
             raise VoxwireError(f"cannot reach {self.base_url}: {e.reason}") from e
 

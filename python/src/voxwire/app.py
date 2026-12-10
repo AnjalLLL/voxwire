@@ -1,8 +1,9 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from voxwire import __version__
 from voxwire.api import health, rooms, sessions, signaling, telephony
@@ -28,6 +29,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Voxwire", version=__version__, lifespan=lifespan)
+
+@app.exception_handler(Exception)
+async def internal_error(request: Request, exc: Exception):
+    # JSON like every other error, instead of Starlette's plain-text "Internal Server Error"
+    logger.exception(f"{request.method} {request.url.path} failed")
+    return JSONResponse({"detail": "internal server error", "code": "internal_error"}, status_code=500)
+
 
 app.add_middleware(
     CORSMiddleware,
