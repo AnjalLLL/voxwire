@@ -1,6 +1,6 @@
 {
   "name": "voxwire",
-  "version": "0.5.1",
+  "version": "0.6.0",
   "description": "Browser client for Voxwire: real-time voice AI calls over WebRTC.",
   "type": "module",
   "main": "./src/index.js",

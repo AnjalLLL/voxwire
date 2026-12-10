@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
 ### Added
 - `GET /api/ready`: 200 when every SFU answers over gRPC, 503 otherwise. Both Docker images have a `HEALTHCHECK` (the server checks `/api/ready`, the SFU its gRPC port with `pion-sfu healthcheck`).
 - `js/e2e/room-bench.mjs`: a room load test. Bot browsers publish a real microphone through the SFU and it reports join time, packet loss, jitter and the SFU's counters.
