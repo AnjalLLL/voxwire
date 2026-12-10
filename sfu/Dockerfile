@@ -40,4 +40,5 @@ RUN apk add --no-cache opus opusfile
 WORKDIR /app
 COPY --from=builder /app/pion-sfu .
 EXPOSE 50051 5000/udp 5000/tcp
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s CMD ["./pion-sfu", "healthcheck"]
 CMD ["./pion-sfu"]

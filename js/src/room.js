@@ -29,6 +29,9 @@ export const ROOM_CLOSE_REASONS = {
 
 // Closes that reconnecting can't fix.
 const FINAL = new Set([1000, 4000, 4001, 4400, 4401, 4403, 4404, 4430, 4431]);
+/** An Error from joinRoom(): close code, readable reason, and whether trying again can work. */
+const joinError = (message, code, reason, retryable, cause) =>
+  Object.assign(new Error(message, cause ? { cause } : undefined), { code, reason, retryable });
 const DEFAULT_ICE = [{ urls: 'stun:stun.l.google.com:19302' }];
 const SIMULCAST = [
   { rid: 'q', scaleResolutionDownBy: 4, maxBitrate: 150_000 },
@@ -286,6 +289,7 @@ export class Room {
       const mids = {}; // sub mid -> track info, from the server's offers
       let chain = Promise.resolve();
       let joined = false;
+      let tokenError = null;
 
       for (const [target, pc] of [['pub', pub], ['sub', sub]]) {
         pc.onicecandidate = e => { if (e.candidate) this._send({ type: 'ice-candidate', target, candidate: e.candidate }); };
@@ -417,6 +421,7 @@ export class Room {
         try {
           if (this.opts.getToken) token = await this.opts.getToken();
         } catch (e) {
+          tokenError = e;
           this._emit('error', e);
           return ws.close(); // counts as a dropped connection: retried with backoff
         }
@@ -429,7 +434,9 @@ export class Room {
         if (this.ws !== ws) return;
         if (!joined) {
           this._teardown(e.code);
-          reject(Object.assign(new Error(`could not join: ${ROOM_CLOSE_REASONS[e.code] || 'disconnected'}`), { code: e.code }));
+          const reason = tokenError ? 'token_error' : ROOM_CLOSE_REASONS[e.code] || 'disconnected';
+          reject(joinError(`could not join: ${reason}${tokenError ? ` (${tokenError.message})` : ''}`,
+            e.code, reason, !!tokenError || !FINAL.has(e.code), tokenError));
         } else if (FINAL.has(e.code)) {
           this._end(ROOM_CLOSE_REASONS[e.code], e.code);
         } else {
@@ -497,7 +504,9 @@ export class Room {
  * @param {boolean} [opts.simulcast=true]  send three camera qualities so each viewer gets what it needs
  * @param {'high'|'medium'|'low'} [opts.defaultVideoQuality='high']
  * @param {boolean} [opts.reconnect=true]
- * @param {number} [opts.timeoutMs=15000]
+ * @param {number} [opts.joinAttempts=3]  tries for the first join when the failure is temporary (network, 5xx, getToken)
+ * @param {number} [opts.timeoutMs=15000]  for the whole join, retries included
+ * Rejects with an Error carrying {code, reason, retryable}, e.g. reason 'invalid_token' (retryable false).
  */
 export function joinRoom(signalingUrl, opts = {}) {
   const env = {
@@ -512,9 +521,23 @@ export function joinRoom(signalingUrl, opts = {}) {
   const room = new Room(signalingUrl, opts, env);
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => { room._end('timeout'); reject(new Error('timed out joining the room')); }, opts.timeoutMs ?? 15000);
+    timer = setTimeout(() => {
+      room._end('timeout');
+      reject(joinError('timed out joining the room', undefined, 'timeout', true));
+    }, opts.timeoutMs ?? 15000);
   });
-  return Promise.race([room._connect(), timeout]).then(r => {
+  const attempts = async () => {
+    for (let n = 1; ; n++) {
+      try {
+        return await room._connect();
+      } catch (e) {
+        if (!e.retryable || n >= (opts.joinAttempts ?? 3)) throw e;
+        await new Promise(r => setTimeout(r, 500 * 2 ** (n - 1)));
+        if (room.state === 'disconnected') throw e; // timed out meanwhile
+      }
+    }
+  };
+  return Promise.race([attempts(), timeout]).then(r => {
     clearTimeout(timer);
     r.state = 'connected';
     return r;

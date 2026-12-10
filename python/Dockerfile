@@ -15,4 +15,7 @@ COPY --from=build /app/.venv /app/.venv
 ENV PATH=/app/.venv/bin:$PATH
 WORKDIR /app
 EXPOSE 8000
+# unhealthy when the server is down or can't reach its SFUs over gRPC
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=4)"]
 CMD ["voxwire", "serve", "--host", "0.0.0.0", "--port", "8000"]

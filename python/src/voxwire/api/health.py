@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from voxwire import __version__
 import asyncio
@@ -26,6 +26,16 @@ async def _sfu_stats(url: str) -> dict:
         return {}
     finally:
         await pion.close()
+
+
+@router.get("/api/ready")
+async def ready():
+    """Readiness: 200 when every SFU answers over gRPC, 503 otherwise (for load balancers and HEALTHCHECK)."""
+    stats = await asyncio.gather(*(_sfu_stats(u) for u in settings.sfu_urls))
+    up = sum(1 for st in stats if st)  # counts only: SFU addresses are internal
+    ok = up == len(stats)
+    return JSONResponse({"status": "ready" if ok else "sfu_unreachable", "sfus": len(stats), "sfus_up": up},
+                        status_code=200 if ok else 503)
 
 
 SFU_METRICS = [  # (stats key, metric name, type)

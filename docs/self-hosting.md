@@ -39,7 +39,14 @@ TURN is what makes calls work behind strict corporate networks and some mobile c
 - audio: `participants × (others in the room) × 40 kbit/s`. For 100 people in five rooms of 20, that is 100 × 19 × 40 kbit/s ≈ 76 Mbit/s.
 - video: for each viewer, the layer it asked for: about 150 kbit/s low, 500 kbit/s medium and 1.5 Mbit/s high per camera, and up to 2.5 Mbit/s per screen share.
 
-In our test, 8 people in one room with 3 cameras on `low` took 570–620 kbit/s each. A 4-vCPU server with 1 Gbit/s uplink should comfortably hold the 100-person pilot. That is an estimate, not a load test: check `voxwire_sfu_bytes_sent` and CPU in your own deployment. An agent in a room costs more than plain forwarding, because the SFU decodes every voice it listens to.
+In our test, 8 people in one room with 3 cameras on `low` took 570–620 kbit/s each. With `js/e2e/room-bench.mjs`, 40 audio participants in 4 rooms (3 speaking in each) had no packet loss, and the SFU used about a third of one CPU core (one machine, no real network between bots and SFU). Measure your own deployment the same way:
+
+```bash
+cd js && npm i --no-save playwright && npx playwright install chromium
+VOXWIRE_URL=https://voice.example.com VOXWIRE_API_KEY=… node e2e/room-bench.mjs --rooms 4 --people 25 --speakers 3 --seconds 60
+```
+
+It reports join time, packet loss and jitter as the bots received them, and the SFU's own counters from `/metrics`. Watch the SFU's CPU (`docker stats`) while it runs. The bots are browsers, so the machine running them usually runs out of CPU first; split big runs over several machines. An agent in a room costs more than plain forwarding, because the SFU decodes every voice it listens to.
 
 **More SFUs.** List them all in `PION_GRPC_URL=sfu1:50051,sfu2:50051`. Each new room or call goes to the SFU with the fewest, and stays there for its whole life. Every SFU needs its own public IP and media port. The Python server keeps who is connected in memory, so run one server process in front of the SFUs. Room records are saved in `DATA_DIR`, so put it on a volume.
 
@@ -52,3 +59,4 @@ In our test, 8 people in one room with 3 cameras on `low` took 570–620 kbit/s 
 - [ ] `PION_PUBLIC_IP` set to the public IP, and port 5000 open (UDP and TCP)
 - [ ] scoped API keys (`key:organizationId=…`) if one key serves several tenants
 - [ ] TURN for users behind strict NAT
+- [ ] your load balancer checks `/api/ready` (503 when the server can't reach an SFU). Both images have a Docker `HEALTHCHECK`, so `docker compose ps` shows an unhealthy server or SFU

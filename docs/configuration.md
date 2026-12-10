@@ -11,7 +11,7 @@ Set these in `.env` or as environment variables. This table is generated from `p
 | `ELEVENLABS_API_KEY` | `None` |  |
 | `ELEVENLABS_VOICE_ID` | `"21m00Tcm4TlvDq8ikWAM"` |  |
 | `STUN_SERVER` | `"stun:stun.l.google.com:19302"` | also read by the SFU |
-| `TURN_ENABLED` | `False` | the SFU also uses `TURN_URL` (comma-separated URLs, e.g. a `turns:…:443?transport=tcp` one) with the static `TURN_USERNAME` / `TURN_CREDENTIAL` |
+| `TURN_ENABLED` | `False` | the SFU also uses `TURN_URL` (comma-separated URLs, e.g. a `turns:…:443?transport=tcp` one) |
 | `TURN_URL` | `""` |  |
 | `TURN_USERNAME` | `""` |  |
 | `TURN_CREDENTIAL` | `""` |  |
@@ -38,7 +38,7 @@ Set these in `.env` or as environment variables. This table is generated from `p
 | `TWILIO_AUTH_TOKEN` | `""` |  |
 | `TWILIO_FROM_NUMBER` | `""` |  |
 | `PHONE_SYSTEM_PROMPT` | `"You are a helpful assistant answering a phone call. Keep answers short."` |  |
-| `TURN_SECRET` | `""` |  |
+| `TURN_SECRET` | `""` | coturn `use-auth-secret`: browsers and the SFU get time-limited TURN credentials signed with it, instead of `TURN_USERNAME` / `TURN_CREDENTIAL` |
 
 The SFU reads `PION_PUBLIC_IP`, the public IP it advertises in ICE candidates.
 
@@ -51,4 +51,4 @@ The SFU container reads its own environment:
 | `PION_PUBLIC_IP` | | the public IP browsers reach (required behind Docker/NAT) |
 | `PION_UDP_PORT` | `5000` | every connection shares this one UDP port |
 | `PION_TCP_PORT` | off | ICE over TCP on this port, for networks that block UDP |
-| `STUN_SERVER`, `TURN_ENABLED`, `TURN_URL`, `TURN_USERNAME`, `TURN_CREDENTIAL` | | same as the server's. `TURN_URL` can list several URLs, comma-separated |
+| `STUN_SERVER`, `TURN_ENABLED`, `TURN_URL`, `TURN_SECRET`, `TURN_USERNAME`, `TURN_CREDENTIAL` | | same as the server's. `TURN_URL` can list several URLs, comma-separated. With `TURN_SECRET` the SFU signs its own credentials, like the server does for browsers |

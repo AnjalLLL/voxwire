@@ -57,4 +57,7 @@ See [Rooms](rooms.md) for the guide.
 
 `VOXWIRE_API_KEYS` entries can carry a scope: `key:organizationId=o1`. A scoped key stamps that value on the metadata of every session and room it creates, and gets 403 if you send a different one. Every key, scoped or not, only sees its own sessions and rooms, so a leaked scoped key can't touch other organizations' work.
 | GET | `/api/health` | `{status, version, active_calls}`, no auth needed |
+| GET | `/api/ready` | 200 `{status: "ready", sfus, sfus_up}` when every SFU answers over gRPC, 503 otherwise; no auth needed. For load balancers |
 | GET | `/metrics` | Prometheus |
+
+Errors are JSON: `{"detail": "…"}` with the HTTP status. An unexpected server error is a 500 with `{"detail": "internal server error", "code": "internal_error"}` (the cause is in the server log). The Python client raises `VoxwireError` with `status` and `retryable` (true for network errors, 429 and 5xx).

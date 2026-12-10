@@ -84,6 +84,19 @@ room.setPosition('student-7', { x: 120, y: 40 });     // where they are: quieter
 
 After a short network drop the SDK rejoins and emits `reconnecting`, then `reconnected`. With `getToken` it fetches a fresh pass for every attempt, so a pass that expired during the outage is no problem; with `token` it reuses the same one. It doesn't retry after a final close (removed, room ended, invalid pass, room full).
 
+The first join also retries what is temporary (a network error, a server error, `getToken` throwing), up to `joinAttempts` (default 3) within `timeoutMs`. If it still fails, `joinRoom()` rejects with an error carrying `code` (the close code), `reason` and `retryable`:
+
+```js
+try {
+  await joinRoom(url, { getToken });
+} catch (e) {
+  // e.reason: invalid_token | room_full | server_full | unknown_room | removed | token_error | server_error | disconnected | timeout
+  show(e.retryable ? 'Could not connect. Try again in a moment.' : `Can't join: ${e.reason}`);
+}
+```
+
+For `token_error`, `e.cause` is what your `getToken` threw.
+
 ## Video
 
 - Cameras are sent in three qualities (simulcast): quarter, half and full resolution, at up to 150 kbit/s, 500 kbit/s and 1.5 Mbit/s. Each viewer gets one layer: `high` by default. Call `setVideoQuality(trackSid, 'low')` for thumbnails, or `'off'` for videos that are off screen. `joinRoom(url, { defaultVideoQuality: 'low' })` starts every video low. In a big class, ask for `high` only for the one or two videos shown large.
@@ -165,3 +178,5 @@ All close codes are listed in the [protocol](protocol.md#rooms).
 - add `--use-fake-device-for-media-stream`, which gives a microphone that beeps.
 
 To hear a remote track in Web Audio (an `AnalyserNode`, say), Chrome also needs it playing in a muted `<audio>` element.
+
+[`js/e2e/room-bench.mjs`](https://github.com/AnjalLLL/voxwire/blob/main/js/e2e/room-bench.mjs) uses the same recipe to load a server with many bot participants; see [Sizing](self-hosting.md#sizing).

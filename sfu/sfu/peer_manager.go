@@ -1,6 +1,9 @@
 package sfu
 
 import (
+	"crypto/hmac"
+	"crypto/sha1"
+	"encoding/base64"
 	"fmt"
 	"log"
 	"net"
@@ -8,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/pion/ice/v4"
 	"github.com/pion/interceptor"
@@ -118,19 +122,32 @@ func envInt(name string, def int) int {
 	return def
 }
 
-// iceServers reads the same STUN_SERVER / TURN_* settings as the Python server.
+// iceServers reads the same STUN_SERVER / TURN_* settings as the Python server. With TURN_SECRET
+// (coturn use-auth-secret) each peer connection gets fresh time-limited credentials, like the browser does.
 func iceServers() []webrtc.ICEServer {
 	stun := os.Getenv("STUN_SERVER")
 	if stun == "" {
 		stun = "stun:stun.l.google.com:19302"
 	}
 	servers := []webrtc.ICEServer{{URLs: []string{stun}}}
-	if strings.EqualFold(os.Getenv("TURN_ENABLED"), "true") && os.Getenv("TURN_URL") != "" && os.Getenv("TURN_USERNAME") != "" {
-		servers = append(servers, webrtc.ICEServer{
-			URLs:       strings.Split(os.Getenv("TURN_URL"), ","),
-			Username:   os.Getenv("TURN_USERNAME"),
-			Credential: os.Getenv("TURN_CREDENTIAL"),
-		})
+	if !strings.EqualFold(os.Getenv("TURN_ENABLED"), "true") || os.Getenv("TURN_URL") == "" {
+		return servers
 	}
-	return servers
+	user, cred := os.Getenv("TURN_USERNAME"), os.Getenv("TURN_CREDENTIAL")
+	if secret := os.Getenv("TURN_SECRET"); secret != "" {
+		user = fmt.Sprintf("%d:voxwire-sfu", time.Now().Add(24*time.Hour).Unix())
+		mac := hmac.New(sha1.New, []byte(secret))
+		mac.Write([]byte(user))
+		cred = base64.StdEncoding.EncodeToString(mac.Sum(nil))
+	}
+	if user == "" {
+		return servers
+	}
+	var urls []string
+	for _, u := range strings.Split(os.Getenv("TURN_URL"), ",") {
+		if u = strings.TrimSpace(u); u != "" {
+			urls = append(urls, u)
+		}
+	}
+	return append(servers, webrtc.ICEServer{URLs: urls, Username: user, Credential: cred})
 }

@@ -163,8 +163,21 @@ export interface JoinRoomOptions {
   /** Rejoin after a network drop. Default true. */
   reconnect?: boolean;
   reconnectAttempts?: number;
+  /** Tries for the first join when the failure is temporary (network, server error, getToken). Default 3. */
+  joinAttempts?: number;
+  /** For the whole join, retries included. Default 15000. */
   timeoutMs?: number;
 }
 
-/** Join a room; resolves once you are in. */
+/** What joinRoom() rejects with. */
+export interface JoinRoomError extends Error {
+  /** WebSocket close code, when the server closed the connection. */
+  code?: number;
+  /** e.g. 'invalid_token', 'room_full', 'unknown_room', 'token_error' (getToken threw), 'server_error', 'timeout'. */
+  reason: string;
+  /** True when trying again later can work. */
+  retryable: boolean;
+}
+
+/** Join a room; resolves once you are in. Rejects with a JoinRoomError. */
 export declare function joinRoom(signalingUrl: string, opts: JoinRoomOptions): Promise<Room>;
