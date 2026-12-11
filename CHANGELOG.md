@@ -4,6 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- JS SDK: `room.droppedTracks` counts remote tracks that arrived on a mid no server offer named, and each one logs a `voxwire:` console warning. Before, they were dropped silently.
+- `room-bench.mjs`: `--per-browser N` puts N bots in each Chromium process, `--throttle X` slows each bot's CPU X times, and it reports per audio track whether it was offered, delivered by the SDK, dropped, or flowing, and names speakers whose microphone failed.
+
 ## [0.6.1] - 2026-12-11
 
 ### Fixed

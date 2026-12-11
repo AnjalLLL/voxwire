@@ -46,7 +46,7 @@ cd js && npm i --no-save playwright && npx playwright install chromium
 VOXWIRE_URL=https://voice.example.com VOXWIRE_API_KEY=… node e2e/room-bench.mjs --rooms 4 --people 25 --speakers 3 --seconds 60
 ```
 
-It reports join time, packet loss and jitter as the bots received them, and the SFU's own counters from `/metrics`. Watch the SFU's CPU (`docker stats`) while it runs. The bots are browsers, so the machine running them usually runs out of CPU first; split big runs over several machines. An agent in a room costs more than plain forwarding, because the SFU decodes every voice it listens to.
+It reports join time, packet loss and jitter as the bots received them, and the SFU's own counters from `/metrics`. Watch the SFU's CPU (`docker stats`) while it runs. The bots are browsers, so the machine running them usually runs out of CPU first; split big runs over several machines. `--per-browser 5` spreads the bots over several Chromium processes: one Chromium gives at most 16 fake microphones (the rest fail with `NotReadableError`, and the bench says so). `--throttle 4` slows every bot's CPU 4x, like a slow phone. The `audio tracks` line shows where a missing track stopped: not offered by the server, dropped by the SDK, or offered but not flowing. An agent in a room costs more than plain forwarding, because the SFU decodes every voice it listens to.
 
 **More SFUs.** List them all in `PION_GRPC_URL=sfu1:50051,sfu2:50051`. Each new room or call goes to the SFU with the fewest, and stays there for its whole life. Every SFU needs its own public IP and media port. The Python server keeps who is connected in memory, so run one server process in front of the SFUs. Room records are saved in `DATA_DIR`, so put it on a volume.
 

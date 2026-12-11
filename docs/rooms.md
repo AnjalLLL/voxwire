@@ -71,6 +71,8 @@ A `track` or `local_audio_failed` listener added after `joinRoom()` resolves fir
 
 A blocked or missing microphone doesn't fail the join: you are in the room as a listener, `room.localAudioError` says why, and `local_audio_failed` fires. Ask again later with a new join, or explain to the person how to allow the microphone.
 
+`room.droppedTracks` counts remote tracks the SDK could not match to a participant (it also logs a `voxwire:` console warning for each). It should always be 0; if it isn't, please report it.
+
 **Volume and spatial audio.** With `playAudio: true` the SDK plays everyone itself through Web Audio (don't also add `<audio>` elements), and you can set each voice:
 
 ```js
