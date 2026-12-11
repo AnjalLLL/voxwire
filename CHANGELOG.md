@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- Landing page: the hero keeps its side padding on phones. `.hero` set the `padding` shorthand, which reset the left and right padding from `.wrap` to 0, so the text, buttons and install box touched the screen edge.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added
