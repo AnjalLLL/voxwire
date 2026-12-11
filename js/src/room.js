@@ -300,14 +300,14 @@ export class Room {
       sub.ontrack = e => {
         const info = mids[e.transceiver?.mid];
         if (!info) return;
+        // a track can beat its participant_joined: keep it on a placeholder so on('track') still replays it
+        if (!this.participants.has(info.identity)) this.participants.set(info.identity, this._participant({ identity: info.identity }));
         const p = this.participants.get(info.identity);
         const ev = { identity: info.identity, track: e.track, kind: info.kind, source: info.source, trackSid: info.track_sid };
-        if (p) {
-          p.tracks.set(info.track_sid, ev);
-          if (info.source === 'screen') p.screenTrack = e.track;
-          else if (info.kind === 'audio') p.audioTrack = e.track;
-          else p.videoTrack = e.track;
-        }
+        p.tracks.set(info.track_sid, ev);
+        if (info.source === 'screen') p.screenTrack = e.track;
+        else if (info.kind === 'audio') p.audioTrack = e.track;
+        else p.videoTrack = e.track;
         if (info.kind === 'audio' && this.opts.playAudio) this._play(ev);
         if (info.kind === 'video' && this.opts.defaultVideoQuality && this.opts.defaultVideoQuality !== 'high') {
           this.setVideoQuality(info.track_sid, this.opts.defaultVideoQuality);
@@ -374,10 +374,13 @@ export class Room {
           case 'ice-candidate':
             await addCandidate(msg.target, msg.candidate);
             break;
-          case 'participant_joined':
-            this.participants.set(msg.participant.identity, this._participant(msg.participant));
-            this._emit('participant_joined', this.participants.get(msg.participant.identity));
+          case 'participant_joined': {
+            const prev = this.participants.get(msg.participant.identity), np = this._participant(msg.participant);
+            if (prev) for (const k of ['tracks', 'audioTrack', 'videoTrack', 'screenTrack']) np[k] = prev[k];
+            this.participants.set(msg.participant.identity, np);
+            this._emit('participant_joined', np);
             break;
+          }
           case 'participant_left':
             for (const [sid, a] of this._playing) if (a.identity === msg.identity) this._stopAudio(sid);
             this.participants.delete(msg.identity);

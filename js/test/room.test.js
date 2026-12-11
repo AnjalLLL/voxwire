@@ -267,6 +267,24 @@ test('tracks that arrived before on("track") are replayed to it, once', async ()
   room.leave();
 });
 
+test('a track that beats its participant_joined is kept and replayed', async () => {
+  const { room, ws, sub } = await join();
+  ws.serverSend({ type: 'offer', target: 'sub', sdp: 'o1', tracks: {
+    a: { track_sid: 'TR_9', identity: 'late', kind: 'audio', source: 'microphone' } } });
+  await tick();
+  const mic = new FakeTrack();
+  sub.ontrack({ transceiver: { mid: 'a' }, track: mic });
+  ws.serverSend({ type: 'participant_joined', participant: { identity: 'late', name: 'Late' } });
+  await tick();
+  assert.equal(room.participants.get('late').name, 'Late');
+  assert.equal(room.participants.get('late').audioTrack, mic);
+  const seen = [];
+  room.on('track', t => seen.push(t.trackSid));
+  await tick();
+  assert.deepEqual(seen, ['TR_9']);
+  room.leave();
+});
+
 test('playAudio routes each speaker through gain and, once positioned, a panner', async () => {
   const param = () => ({ value: 1, setTargetAtTime(v) { this.value = v; } });
   const node = extra => ({ connections: [], connect(n) { this.connections.push(n); return n; }, disconnect() { this.connections = []; }, ...extra });
