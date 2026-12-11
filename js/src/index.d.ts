@@ -121,6 +121,8 @@ export declare class Room {
   readonly mutedByModerator: boolean;
   /** Set when the microphone could not be used. */
   readonly localAudioError: LocalMediaFailure | null;
+  /** Remote tracks dropped because they arrived on a mid no server offer named (each also logs a console warning). Should stay 0. */
+  readonly droppedTracks: number;
   on<K extends keyof RoomEvents>(event: K, fn: (data: RoomEvents[K]) => void): () => void;
   /** Toggles with no argument. Returns the new muted state. */
   mute(muted?: boolean): boolean;

@@ -56,6 +56,7 @@ export class Room {
     this._published = new Map(); // MediaStreamTrack -> { sender, source }
     this.localAudioError = null; // { reason, error } when the microphone could not be used
     this._playing = new Map(); // trackSid -> { identity, nodes } (playAudio)
+    this.droppedTracks = 0; // remote tracks that arrived on a mid the server's offers never named
     this._volume = new Map(); // identity -> 0..1
     this._position = new Map(); // identity -> {x, y, z}
   }
@@ -299,7 +300,11 @@ export class Room {
       }
       sub.ontrack = e => {
         const info = mids[e.transceiver?.mid];
-        if (!info) return;
+        if (!info) {
+          this.droppedTracks++;
+          console.warn(`voxwire: dropped a remote ${e.track?.kind} track on unknown mid ${e.transceiver?.mid}`);
+          return;
+        }
         // a track can beat its participant_joined: keep it on a placeholder so on('track') still replays it
         if (!this.participants.has(info.identity)) this.participants.set(info.identity, this._participant({ identity: info.identity }));
         const p = this.participants.get(info.identity);

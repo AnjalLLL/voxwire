@@ -267,6 +267,14 @@ test('tracks that arrived before on("track") are replayed to it, once', async ()
   room.leave();
 });
 
+test('a track on a mid no offer named is counted in droppedTracks', async () => {
+  const { room, sub } = await join();
+  const warn = console.warn; console.warn = () => {};
+  try { sub.ontrack({ transceiver: { mid: 'zz' }, track: new FakeTrack() }); } finally { console.warn = warn; }
+  assert.equal(room.droppedTracks, 1);
+  room.leave();
+});
+
 test('a track that beats its participant_joined is kept and replayed', async () => {
   const { room, ws, sub } = await join();
   ws.serverSend({ type: 'offer', target: 'sub', sdp: 'o1', tracks: {
