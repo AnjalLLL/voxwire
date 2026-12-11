@@ -4,7 +4,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-11
+
 ### Fixed
+- JS SDK: a remote track that arrives before its participant's `participant_joined` is kept, and `on('track')` replays it. When many people joined at once, some tracks were never stored, so a listener added after the join missed them. Audio played through `playAudio: true` was not affected.
 - Landing page: the hero keeps its side padding on phones. `.hero` set the `padding` shorthand, which reset the left and right padding from `.wrap` to 0, so the text, buttons and install box touched the screen edge.
 
 ## [0.6.0] - 2026-12-10
