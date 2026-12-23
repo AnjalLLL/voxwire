@@ -30,4 +30,4 @@ curl -X POST https://voice.example.com/api/call \
 The body takes every field `POST /api/session` takes (tools, webhooks, record…) plus `to` in E.164 format.
 
 !!! note
-    Phone audio is 8 kHz μ-law, so voices sound like a phone line. Barge-in on phone calls doesn't yet cut off AI audio that Twilio has already buffered.
+    Phone audio is 8 kHz μ-law, so voices sound like a phone line. When you interrupt the AI, barge-in now stops audio Twilio has already buffered, so playback cuts off right away.
