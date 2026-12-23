@@ -183,17 +183,30 @@
     return tr;
   }
 
+  let latest = 0;  // number of the most recent click
+
   async function detail(id) {
+    const mine = ++latest;
     $('detail').hidden = false; $('dId').textContent = id;
-    const [s, t] = await Promise.all([api('/api/session/' + id).then(r => r.json()), api(`/api/session/${id}/transcript`).then(r => r.json())]);
-    $('dMeta').textContent = JSON.stringify(s.metadata || {});
-    $('dTranscript').replaceChildren(...(t.transcript.length ? t.transcript.map(x => {
-      const p = el('p', null, 'turn'); p.append(el('b', x.role === 'ai' ? 'AI' : 'Caller'), x.text); return p;
-    }) : [el('p', 'No transcript.', 'muted')]));
-    $('dRec').replaceChildren();
-    for (const side of ['user', 'ai']) {  // fetch with the auth header, then play from a blob URL
+    
+    $('dMeta').className = 'mono muted'; $('dMeta').textContent = 'Loading…';
+    $('dTranscript').replaceChildren(); $('dRec').replaceChildren();
+    try {
+      const [s, t] = await Promise.all([api('/api/session/' + id).then(r => r.json()), api(`/api/session/${id}/transcript`).then(r => r.json())]);
+      if (mine !== latest) return;  
+      $('dMeta').textContent = JSON.stringify(s.metadata || {});
+      $('dTranscript').replaceChildren(...(t.transcript.length ? t.transcript.map(x => {
+        const p = el('p', null, 'turn'); p.append(el('b', x.role === 'ai' ? 'AI' : 'Caller'), x.text); return p;
+      }) : [el('p', 'No transcript.', 'muted')]));
+    } catch (e) {
+      if (mine !== latest) return;
+      $('dMeta').className = 'err'; $('dMeta').textContent = 'Could not load: ' + e.message;
+      return;
+    }
+    for (const side of ['user', 'ai']) {  
       try {
         const blob = await (await api(`/api/session/${id}/recording/${side}`)).blob();
+        if (mine !== latest) return;
         const a = el('audio'); a.controls = true; a.src = URL.createObjectURL(blob); a.setAttribute('aria-label', side + ' recording');
         $('dRec').append(el('p', side === 'ai' ? 'AI audio' : 'Caller audio', 'muted'), a);
       } catch { /* no recording for this call */ }
