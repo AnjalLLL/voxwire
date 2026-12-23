@@ -161,3 +161,24 @@ def test_unexpected_errors_are_json(client, monkeypatch):
     monkeypatch.setattr(sessions, "active_count", boom)
     r = TestClient(app, raise_server_exceptions=False).get("/api/health")
     assert r.status_code == 500 and r.json()["code"] == "internal_error"
+
+
+def test_sessions_and_usage_reject_non_positive_query_params(client, monkeypatch):
+    for path in ("/api/sessions?limit=-1", "/api/sessions?limit=0", "/api/usage?days=-5", "/api/usage?days=0"):
+        assert client.get(path, headers=H).status_code == 422
+
+    recorded = []
+
+    def recent(key, limit=50, metadata=None):
+        recorded.append(("recent", limit))
+        return []
+
+    def usage(key, days=30, metadata=None):
+        recorded.append(("usage", days))
+        return {"calls": 0}
+
+    monkeypatch.setattr("voxwire.api.sessions.store.recent", recent)
+    monkeypatch.setattr("voxwire.api.sessions.store.usage", usage)
+    assert client.get("/api/sessions?limit=1000", headers=H).status_code == 200
+    assert client.get("/api/usage?days=1000", headers=H).status_code == 200
+    assert recorded == [("recent", 500), ("usage", 365)]

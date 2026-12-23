@@ -2,7 +2,7 @@ import asyncio
 import re
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, SecretStr
 
@@ -104,7 +104,7 @@ def _any(session_id: str, key: str) -> dict:
 
 
 @router.get("/sessions")
-async def list_sessions(request: Request, limit: int = 50, key: str = Depends(require_api_key)):
+async def list_sessions(request: Request, limit: int = Query(default=50, ge=1), key: str = Depends(require_api_key)):
     """Recent ended calls (from the call log) plus calls still in progress. Filter with ?metadata.<key>=<value>."""
     flt = _metadata_filter(request)
     live = [s.public() for s in sessions.all() if (key == "dev" or s.api_key == key) and _matches(s.metadata, flt)]
@@ -112,7 +112,7 @@ async def list_sessions(request: Request, limit: int = 50, key: str = Depends(re
 
 
 @router.get("/usage")
-async def get_usage(request: Request, days: int = 30, key: str = Depends(require_api_key)):
+async def get_usage(request: Request, days: int = Query(default=30, ge=1), key: str = Depends(require_api_key)):
     flt = _metadata_filter(request)
     active = sum(1 for s in sessions.all() if s.status == "active" and (key == "dev" or s.api_key == key)
                  and _matches(s.metadata, flt)) if flt else sessions.active_count()

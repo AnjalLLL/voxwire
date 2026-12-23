@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+- `GET /api/sessions` and `GET /api/usage` now reject `limit` and `days` below 1 with HTTP 422 instead of passing negative values to SQLite, where a negative `LIMIT` means no limit. Existing upper caps are unchanged.
+
 ### Added
 - JS SDK: `room.droppedTracks` counts remote tracks that arrived on a mid no server offer named, and each one logs a `voxwire:` console warning. Before, they were dropped silently.
 - `room-bench.mjs`: `--per-browser N` puts N bots in each Chromium process, `--throttle X` slows each bot's CPU X times, and it reports per audio track whether it was offered, delivered by the SDK, dropped, or flowing, and names speakers whose microphone failed.
