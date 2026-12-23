@@ -6,6 +6,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Fixed
 - `GET /api/sessions` and `GET /api/usage` now reject `limit` and `days` below 1 with HTTP 422 instead of passing negative values to SQLite, where a negative `LIMIT` means no limit. Existing upper caps are unchanged.
+- Dashboard: opening a call now shows an error if loading fails, and no longer shows another call's data.
 
 ### Added
 - JS SDK: `room.droppedTracks` counts remote tracks that arrived on a mid no server offer named, and each one logs a `voxwire:` console warning. Before, they were dropped silently.
