@@ -9,6 +9,12 @@ service SFUService {
   rpc StreamAudioToPion(stream AudioChunk) returns (Empty);     // FastAPI → Pion (TTS audio)
   rpc StreamAudioFromPion(SessionID) returns (stream AudioChunk); // Pion → FastAPI (user audio)
   rpc EndSession(SessionID) returns (Empty);
+
+  // Rooms. One stream per participant: the first message is the join
+  // {"type":"join","room","identity","can_publish","can_subscribe","muted"}, then signaling JSON both ways.
+  rpc RoomSignal(stream Json) returns (stream Json);
+  // {"action": "server_mute" | "add_agent" | "agent_listen" | "stats", ...} -> JSON result
+  rpc RoomControl(Json) returns (Json);
 }
 
 message CreateSessionRequest { string session_id = 1; }
@@ -19,3 +25,4 @@ message IceCandidateRequest { string session_id = 1; string candidate_json = 2; 
 message AudioChunk { string session_id = 1; bytes pcm_data = 2; int32 sample_rate = 3; }
 message SessionID { string session_id = 1; }
 message Empty {}
+message Json { string json = 1; }

@@ -11,25 +11,52 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     serve = sub.add_parser("serve", help="run the Voxwire signaling/agent server")
-    serve.add_argument("--host", default="0.0.0.0")
+    serve.add_argument("--host", help="default 0.0.0.0; 127.0.0.1 when VOXWIRE_API_KEYS or VOXWIRE_SECRET is unset")
     serve.add_argument("--port", type=int, default=8000)
     serve.add_argument("--reload", action="store_true")
 
-    for name in ("health", "session"):
-        p = sub.add_parser(name, help=f"{name} against a running server")
+    helps = {
+        "health": "check a running server",
+        "session": "create a call",
+        "calls": "list active and recent calls",
+        "usage": "show call and minute totals",
+    }
+    for name in ("health", "session", "calls", "usage"):
+        p = sub.add_parser(name, help=helps[name])
         p.add_argument("--url", default="http://localhost:8000")
         p.add_argument("--api-key")
         if name == "session":
             p.add_argument("--prompt", help="system prompt for the AI")
+        elif name == "calls":
+            p.add_argument("--limit", type=int, default=50, help="how many recent calls to return")
+        elif name == "usage":
+            p.add_argument("--days", type=int, default=30, help="how many days to total")
 
     args = parser.parse_args(argv)
     if args.cmd == "serve":
         import uvicorn  # server extra; imported lazily so the client stays light
 
-        uvicorn.run("voxwire.app:app", host=args.host, port=args.port, reload=args.reload)
+        from voxwire.core.config import settings
+
+        host = args.host or "0.0.0.0"
+        unset = [n for n in ("VOXWIRE_API_KEYS", "VOXWIRE_SECRET") if not getattr(settings, n)]
+        if unset and not settings.VOXWIRE_DEV and host not in ("127.0.0.1", "localhost", "::1"):
+            if args.host:
+                parser.error(f"{' and '.join(unset)} unset: refusing to listen on {host}. Set them, or "
+                             "VOXWIRE_DEV=1 to run open on purpose.")
+            host = "127.0.0.1"
+            print(f"{' and '.join(unset)} unset: listening on 127.0.0.1 only (set VOXWIRE_DEV=1 to override).")
+        uvicorn.run("voxwire.app:app", host=host, port=args.port, reload=args.reload)
         return
     client = VoxwireClient(args.url, api_key=args.api_key)
-    out = client.health() if args.cmd == "health" else client.create_session(args.prompt)
+    if args.cmd == "health":
+        out = client.health()
+    elif args.cmd == "calls":
+        out = client.list_sessions(args.limit)
+    elif args.cmd == "usage":
+        out = client.usage(args.days)
+    else:
+        out = client.create_session(args.prompt)
     print(json.dumps(out, indent=2))
 
 

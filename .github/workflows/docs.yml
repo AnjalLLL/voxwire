@@ -1,0 +1,23 @@
+name: Docs
+on:
+  push:
+    branches: [main]
+    paths: ["docs/**", "mkdocs.yml", "python/src/voxwire/core/config.py"]
+  workflow_dispatch:
+
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: "${{ steps.pages.outputs.page_url }}" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uvx --with mkdocs-material==9.8.0 mkdocs build --strict -d site
+        env: { NO_MKDOCS_2_WARNING: "1" }
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - uses: actions/deploy-pages@v4
+        id: pages

@@ -4,12 +4,12 @@ import (
 	"log"
 
 	"github.com/AnjalLLL/voxwire/sfu/audio"
-	"github.com/pion/webrtc/v3"
+	"github.com/pion/webrtc/v4"
 )
 
 func (s *Session) HandleIncomingAudio(track *webrtc.TrackRemote) {
 	log.Printf("Started receiving audio track: %s", track.ID())
-	
+
 	codec := audio.NewRTPCodec()
 	resampler, _ := audio.NewResampler(48000, 16000)
 

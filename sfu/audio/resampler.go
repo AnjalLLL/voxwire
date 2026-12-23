@@ -11,6 +11,8 @@ func NewResampler(from, to int) (*Resampler, error) {
 	return &Resampler{from: from, to: to}, nil
 }
 
+func (r *Resampler) From() int { return r.from }
+
 func (r *Resampler) Resample(pcmData []byte) []byte {
 	out, _ := r.ResampleReal(pcmData)
 	return out
