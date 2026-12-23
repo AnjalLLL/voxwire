@@ -9,6 +9,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Dashboard: opening a call now shows an error if loading fails, and no longer shows another call's data.
 
 ### Added
+- The Python CLI reads `VOXWIRE_URL` and `VOXWIRE_API_KEY` as defaults for client commands; explicit flags take precedence.
 - JS SDK: `room.droppedTracks` counts remote tracks that arrived on a mid no server offer named, and each one logs a `voxwire:` console warning. Before, they were dropped silently.
 - `room-bench.mjs`: `--per-browser N` puts N bots in each Chromium process, `--throttle X` slows each bot's CPU X times, and it reports per audio track whether it was offered, delivered by the SDK, dropped, or flowing, and names speakers whose microphone failed.
 - Docs: the phone guide now says barge-in stops Twilio-buffered audio, matching the `clear` event fix.

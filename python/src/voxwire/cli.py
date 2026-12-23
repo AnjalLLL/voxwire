@@ -1,6 +1,7 @@
 """`voxwire` command line: run the server or talk to one."""
 import argparse
 import json
+import os
 
 from voxwire import VoxwireClient, __version__
 
@@ -23,8 +24,8 @@ def main(argv=None):
     }
     for name in ("health", "session", "calls", "usage"):
         p = sub.add_parser(name, help=helps[name])
-        p.add_argument("--url", default="http://localhost:8000")
-        p.add_argument("--api-key")
+        p.add_argument("--url", default=os.environ.get("VOXWIRE_URL") or "http://localhost:8000")
+        p.add_argument("--api-key", default=os.environ.get("VOXWIRE_API_KEY"))
         if name == "session":
             p.add_argument("--prompt", help="system prompt for the AI")
         elif name == "calls":
