@@ -5,16 +5,23 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from voxwire import VoxwireClient, VoxwireError
+from voxwire.cli import main
 
 
 class _Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert self.headers["Authorization"] == "Bearer k"
-        self._send(200, {"session_id": "abc", "prompt": body["system_prompt"]})
+        self._send(200, {"session_id": "abc", "token": "t1", "prompt": body["system_prompt"]})
 
     def do_GET(self):
-        self._send(500, {"detail": "boom"})
+        if self.path.startswith("/api/sessions"):
+            assert self.headers["Authorization"] == "Bearer k"
+            self._send(200, {"active": [], "recent": [{"session_id": "abc"}], "path": self.path})
+        elif self.path.startswith("/api/usage"):
+            self._send(200, {"calls": 3, "minutes": 1.5, "path": self.path})
+        else:
+            self._send(500, {"detail": "boom"})
 
     def _send(self, code, obj):
         self.send_response(code)
@@ -36,13 +43,65 @@ def server():
 def test_create_session_adds_signaling_url(server):
     s = VoxwireClient(server, api_key="k").create_session("be nice")
     assert s["session_id"] == "abc" and s["prompt"] == "be nice"
-    assert s["signaling_url"] == server.replace("http://", "ws://") + "/ws/signaling/abc"
+    assert s["signaling_url"] == server.replace("http://", "ws://") + "/ws/signaling/abc?token=t1"
 
 
 def test_errors_raise(server):
-    with pytest.raises(VoxwireError, match="500"):
+    with pytest.raises(VoxwireError, match="500") as e:
         VoxwireClient(server).health()
+    assert e.value.status == 500 and e.value.retryable
+    with pytest.raises(VoxwireError) as e:
+        VoxwireClient("http://127.0.0.1:1").health()
+    assert e.value.status is None and e.value.retryable
 
 
 def test_https_maps_to_wss():
     assert VoxwireClient("https://x.io/").signaling_url("1") == "wss://x.io/ws/signaling/1"
+
+
+def test_list_sessions_and_usage(server):
+    vx = VoxwireClient(server, api_key="k")
+    assert vx.list_sessions(limit=5)["path"] == "/api/sessions?limit=5"
+    assert vx.list_sessions()["recent"] == [{"session_id": "abc"}]
+    assert vx.usage(days=7)["path"] == "/api/usage?days=7"
+    assert vx.usage()["calls"] == 3
+
+
+def test_cli_calls_and_usage(server, capsys):
+    main(["calls", "--url", server, "--api-key", "k", "--limit", "5"])
+    assert json.loads(capsys.readouterr().out)["path"] == "/api/sessions?limit=5"
+    main(["usage", "--url", server, "--api-key", "k", "--days", "7"])
+    assert json.loads(capsys.readouterr().out)["path"] == "/api/usage?days=7"
+    main(["calls", "--url", server, "--api-key", "k"])
+    assert json.loads(capsys.readouterr().out)["path"] == "/api/sessions?limit=50"
+    main(["usage", "--url", server, "--api-key", "k"])
+    assert json.loads(capsys.readouterr().out)["path"] == "/api/usage?days=30"
+
+
+def test_room_methods_hit_the_right_routes(monkeypatch):
+    c = VoxwireClient("https://v.example.com", api_key="k")
+    calls = []
+
+    def fake(method, path, body=None):
+        calls.append((method, path, body))
+        return {"rooms": [], "signaling_path": "/ws/room/r1", "token": "t"}
+
+    monkeypatch.setattr(c, "_request", fake)
+    c.create_room("class", max_participants=30, metadata={"courseId": "c1"})
+    c.list_rooms({"organizationId": "o 1"})
+    tok = c.room_token("r1", "u1", is_moderator=True)
+    c.mute_participant("r1", "u1")
+    c.remove_participant("r1", "u1")
+    c.revoke_identity("u1")
+    c.add_agent("r1", "You tutor physics.", listen="always", provider="echo")
+    c.remove_agent("r1")
+    c.end_room("r1")
+    c.update_session("s1", context="opened chapter 2")
+    assert tok["signaling_url"] == "wss://v.example.com/ws/room/r1"
+    assert [(m, p) for m, p, _ in calls] == [
+        ("POST", "/api/room"), ("GET", "/api/rooms?metadata.organizationId=o%201"), ("POST", "/api/room/r1/token"),
+        ("POST", "/api/room/r1/participants/u1/mute"), ("POST", "/api/room/r1/participants/u1/remove"),
+        ("POST", "/api/identities/u1/revoke"),
+        ("POST", "/api/room/r1/agent"), ("DELETE", "/api/room/r1/agent"), ("DELETE", "/api/room/r1"),
+        ("PATCH", "/api/session/s1")]
+    assert calls[2][2] == {"identity": "u1", "is_moderator": True}
