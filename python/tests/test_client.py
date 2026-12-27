@@ -20,6 +20,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, {"active": [], "recent": [{"session_id": "abc"}], "path": self.path})
         elif self.path.startswith("/api/usage"):
             self._send(200, {"calls": 3, "minutes": 1.5, "path": self.path})
+        elif self.path == "/api/session/abc/transcript":
+            assert self.headers["Authorization"] == "Bearer k"
+            self._send(200, {"session_id": "abc", "status": "ended",
+                             "transcript": [{"role": "user", "text": "hi", "t": 1.0}], "path": self.path})
         else:
             self._send(500, {"detail": "boom"})
 
@@ -76,6 +80,16 @@ def test_cli_calls_and_usage(server, capsys):
     assert json.loads(capsys.readouterr().out)["path"] == "/api/sessions?limit=50"
     main(["usage", "--url", server, "--api-key", "k"])
     assert json.loads(capsys.readouterr().out)["path"] == "/api/usage?days=30"
+
+
+def test_get_transcript_and_cli(server, capsys):
+    vx = VoxwireClient(server, api_key="k")
+    out = vx.get_transcript("abc")
+    assert out["path"] == "/api/session/abc/transcript"
+    assert out["status"] == "ended"
+    assert out["transcript"] == [{"role": "user", "text": "hi", "t": 1.0}]
+    main(["transcript", "abc", "--url", server, "--api-key", "k"])
+    assert json.loads(capsys.readouterr().out)["path"] == "/api/session/abc/transcript"
 
 
 def test_room_methods_hit_the_right_routes(monkeypatch):
