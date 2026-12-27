@@ -21,8 +21,9 @@ def main(argv=None):
         "session": "create a call",
         "calls": "list active and recent calls",
         "usage": "show call and minute totals",
+        "transcript": "fetch a call's transcript",
     }
-    for name in ("health", "session", "calls", "usage"):
+    for name in ("health", "session", "calls", "usage", "transcript"):
         p = sub.add_parser(name, help=helps[name])
         p.add_argument("--url", default=os.environ.get("VOXWIRE_URL") or "http://localhost:8000")
         p.add_argument("--api-key", default=os.environ.get("VOXWIRE_API_KEY"))
@@ -32,6 +33,8 @@ def main(argv=None):
             p.add_argument("--limit", type=int, default=50, help="how many recent calls to return")
         elif name == "usage":
             p.add_argument("--days", type=int, default=30, help="how many days to total")
+        elif name == "transcript":
+            p.add_argument("session_id", help="the call's session id")
 
     args = parser.parse_args(argv)
     if args.cmd == "serve":
@@ -56,6 +59,8 @@ def main(argv=None):
         out = client.list_sessions(args.limit)
     elif args.cmd == "usage":
         out = client.usage(args.days)
+    elif args.cmd == "transcript":
+        out = client.get_transcript(args.session_id)
     else:
         out = client.create_session(args.prompt)
     print(json.dumps(out, indent=2))
