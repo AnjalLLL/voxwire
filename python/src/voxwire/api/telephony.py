@@ -59,7 +59,12 @@ async def outbound_call(req: OutboundCall, key: str = Depends(require_api_key)):
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
             async with http.post(url, data=form, auth=auth) as resp:
-                body = await resp.json(content_type=None)
+                try:
+                    body = await resp.json(content_type=None)
+                except ValueError:  # not JSON, e.g. an HTML error page from a proxy
+                    logger.warning(f"[{s.id}] Twilio answered HTTP {resp.status} with a body that is not JSON")
+                    sessions.finish(s, "dial_failed")
+                    raise HTTPException(502, "Twilio gave an answer that could not be read")
                 if resp.status >= 300:
                     sessions.finish(s, "dial_failed")
                     raise HTTPException(502, f"Twilio refused the call: {body.get('message', body)}")

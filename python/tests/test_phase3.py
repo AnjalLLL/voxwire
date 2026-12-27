@@ -368,6 +368,55 @@ def test_outbound_call_network_error_is_502_and_dial_failed(client, monkeypatch,
     assert created[0].end_reason == "dial_failed"
 
 
+@pytest.mark.parametrize("status", [200, 502])
+def test_outbound_call_non_json_answer_is_502_and_dial_failed(client, monkeypatch, caplog, status):
+    for name, value in [
+        ("TWILIO_AUTH_TOKEN", "token"),
+        ("TWILIO_ACCOUNT_SID", "AC-test"),
+        ("TWILIO_FROM_NUMBER", "+15550002"),
+        ("PUBLIC_URL", "https://voice.example.com"),
+    ]:
+        monkeypatch.setattr(settings, name, value)
+
+    class HtmlResponse:
+        def __init__(self):
+            self.status = status
+
+        async def json(self, content_type=None):
+            return json.loads("<html>Bad gateway: secret-proxy-detail</html>")
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class HtmlSession:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def post(self, *args, **kwargs):
+            return HtmlResponse()
+
+    monkeypatch.setattr(telephony.aiohttp, "ClientSession", HtmlSession)
+    before = {s.id for s in sessions.all()}
+    with caplog.at_level("WARNING"):
+        r = client.post("/api/call", json={"to": "+15550001"}, headers=H)
+    assert r.status_code == 502
+    assert "secret-proxy-detail" not in r.text
+    assert f"HTTP {status}" in caplog.text
+    created = [s for s in sessions.all() if s.id not in before]
+    assert len(created) == 1
+    assert created[0].status == "ended"
+    assert created[0].end_reason == "dial_failed"
+
+
 LOUD, QUIET = b"\x00\x20" * 160, b"\x05\x00" * 160
 
 
