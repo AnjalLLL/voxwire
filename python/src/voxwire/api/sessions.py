@@ -115,7 +115,7 @@ async def list_sessions(request: Request, limit: int = Query(default=50, ge=1), 
 async def get_usage(request: Request, days: int = Query(default=30, ge=1), key: str = Depends(require_api_key)):
     flt = _metadata_filter(request)
     active = sum(1 for s in sessions.all() if s.status == "active" and (key == "dev" or s.api_key == key)
-                 and _matches(s.metadata, flt)) if flt else sessions.active_count()
+                 and _matches(s.metadata, flt))
     return {**store.usage(key, min(days, 365), flt), "active_calls": active}
 
 

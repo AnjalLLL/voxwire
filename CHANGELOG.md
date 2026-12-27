@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- `GET /api/usage` counts only the caller's own active calls in `active_calls` when there is no metadata filter. Before, it counted every active call on the server, so another API key could see the number of calls of the others, and the number changed as soon as a filter was added. The `dev` key (no keys configured) still sees everything.
 - Outbound calls: a network error or timeout reaching Twilio now returns 502 and finishes the session as `dial_failed`, instead of a generic 500 that left the session `waiting` until it expired.
 - `GET /api/sessions` and `GET /api/usage` now reject `limit` and `days` below 1 with HTTP 422 instead of passing negative values to SQLite, where a negative `LIMIT` means no limit. Existing upper caps are unchanged.
 - Dashboard: opening a call now shows an error if loading fails, and no longer shows another call's data.
