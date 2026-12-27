@@ -9,9 +9,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace as NS
 from urllib.parse import urlencode
 
+import aiohttp
 import pytest
 from fastapi.testclient import TestClient
 
+from voxwire.api import telephony
 from voxwire.app import app
 from voxwire.core import auth
 from voxwire.core.config import SECRET, settings
@@ -330,6 +332,40 @@ def test_phone_endpoints_need_config(client, monkeypatch):
     monkeypatch.setattr(settings, "TWILIO_AUTH_TOKEN", "")
     assert client.post("/twilio/voice").status_code == 503
     assert client.post("/api/call", json={"to": "+15550001"}, headers=H).status_code == 503
+
+
+@pytest.mark.parametrize("error", [aiohttp.ClientConnectionError("dns failed"), asyncio.TimeoutError()])
+def test_outbound_call_network_error_is_502_and_dial_failed(client, monkeypatch, error):
+    for name, value in [
+        ("TWILIO_AUTH_TOKEN", "token"),
+        ("TWILIO_ACCOUNT_SID", "AC-test"),
+        ("TWILIO_FROM_NUMBER", "+15550002"),
+        ("PUBLIC_URL", "https://voice.example.com"),
+    ]:
+        monkeypatch.setattr(settings, name, value)
+
+    class FailingSession:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        def post(self, *args, **kwargs):
+            raise error
+
+    monkeypatch.setattr(telephony.aiohttp, "ClientSession", FailingSession)
+    before = {s.id for s in sessions.all()}
+    r = client.post("/api/call", json={"to": "+15550001"}, headers=H)
+    assert r.status_code == 502
+    assert "could not reach Twilio" in r.json()["detail"]
+    created = [s for s in sessions.all() if s.id not in before]
+    assert len(created) == 1
+    assert created[0].status == "ended"
+    assert created[0].end_reason == "dial_failed"
 
 
 LOUD, QUIET = b"\x00\x20" * 160, b"\x05\x00" * 160

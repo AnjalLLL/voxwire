@@ -5,11 +5,13 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Fixed
+- Outbound calls: a network error or timeout reaching Twilio now returns 502 and finishes the session as `dial_failed`, instead of a generic 500 that left the session `waiting` until it expired.
 - `GET /api/sessions` and `GET /api/usage` now reject `limit` and `days` below 1 with HTTP 422 instead of passing negative values to SQLite, where a negative `LIMIT` means no limit. Existing upper caps are unchanged.
 - Dashboard: opening a call now shows an error if loading fails, and no longer shows another call's data.
 
 ### Added
 - Python client `get_transcript(session_id)` and CLI `voxwire transcript <session_id>` fetch a call's transcript (`GET /api/session/{id}/transcript`), with the same `--url`/`--api-key` options (and `VOXWIRE_URL`/`VOXWIRE_API_KEY` defaults) as the other client commands.
+- Dashboard: the Channel filter has a Room option, so you can show only the calls of AI agents in rooms.
 - The Python CLI reads `VOXWIRE_URL` and `VOXWIRE_API_KEY` as defaults for client commands; explicit flags take precedence.
 - JS SDK: `room.droppedTracks` counts remote tracks that arrived on a mid no server offer named, and each one logs a `voxwire:` console warning. Before, they were dropped silently.
 - `room-bench.mjs`: `--per-browser N` puts N bots in each Chromium process, `--throttle X` slows each bot's CPU X times, and it reports per audio track whether it was offered, delivered by the SDK, dropped, or flowing, and names speakers whose microphone failed.
