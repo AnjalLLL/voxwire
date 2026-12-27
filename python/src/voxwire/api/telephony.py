@@ -56,12 +56,17 @@ async def outbound_call(req: OutboundCall, key: str = Depends(require_api_key)):
     twiml = stream_twiml(s.id, make_token(s.id, s.expires_at))
     form = {"To": req.to, "From": settings.TWILIO_FROM_NUMBER, "Twiml": twiml}
     auth = aiohttp.BasicAuth(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN)
-    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
-        async with http.post(url, data=form, auth=auth) as resp:
-            body = await resp.json(content_type=None)
-            if resp.status >= 300:
-                sessions.finish(s, "dial_failed")
-                raise HTTPException(502, f"Twilio refused the call: {body.get('message', body)}")
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+            async with http.post(url, data=form, auth=auth) as resp:
+                body = await resp.json(content_type=None)
+                if resp.status >= 300:
+                    sessions.finish(s, "dial_failed")
+                    raise HTTPException(502, f"Twilio refused the call: {body.get('message', body)}")
+    except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+        logger.warning(f"[{s.id}] could not reach Twilio: {e!r}")
+        sessions.finish(s, "dial_failed")
+        raise HTTPException(502, "could not reach Twilio (network error or timeout)")
     s.metadata["call_sid"] = body.get("sid")
     return s.public()
 
