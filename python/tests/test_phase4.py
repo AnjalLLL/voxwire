@@ -2,6 +2,8 @@ import base64
 import hashlib
 import hmac
 
+import time
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -63,6 +65,15 @@ def test_usage_active_calls_are_only_the_callers_own(client):
     # a filter must not change what a key sees
     assert client.get("/api/usage?metadata.x=1", headers=B).json()["active_calls"] == 0
     assert sessions.active_count() == 1  # the server-wide number is untouched
+
+
+def test_sessions_list_leaves_out_an_expired_waiting_session(client):
+    fresh = client.post("/api/session", json={}, headers=A).json()["session_id"]
+    stale = client.post("/api/session", json={}, headers=A).json()["session_id"]
+    sessions.get(stale).expires_at = time.time() - 1
+    listed = [c["session_id"] for c in client.get("/api/sessions", headers=A).json()["active"]]
+    assert fresh in listed and stale not in listed
+    assert client.get(f"/api/session/{stale}", headers=A).status_code == 404
 
 
 def test_session_returns_ice_servers(client):
