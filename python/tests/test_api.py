@@ -41,6 +41,17 @@ def test_session_lifecycle(client):
     assert client.get("/api/session/missing", headers=H).status_code == 404
 
 
+def test_list_sessions_excludes_expired_waiting_session(client):
+    created = client.post("/api/session", json={}, headers=H)
+    assert created.status_code == 200
+    sid = created.json()["session_id"]
+    sessions.get(sid).expires_at = time.time() - 1
+
+    listed = client.get("/api/sessions", headers=H)
+    assert listed.status_code == 200
+    assert sid not in [session["session_id"] for session in listed.json()["active"]]
+
+
 def test_rate_limit(client, monkeypatch):
     monkeypatch.setattr(settings, "SESSION_CREATE_PER_MINUTE", 2)
     codes = [client.post("/api/session", json={}, headers=H).status_code for _ in range(3)]

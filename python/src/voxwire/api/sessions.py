@@ -106,6 +106,7 @@ def _any(session_id: str, key: str) -> dict:
 @router.get("/sessions")
 async def list_sessions(request: Request, limit: int = Query(default=50, ge=1), key: str = Depends(require_api_key)):
     """Recent ended calls (from the call log) plus calls still in progress. Filter with ?metadata.<key>=<value>."""
+    sessions.sweep()
     flt = _metadata_filter(request)
     live = [s.public() for s in sessions.all() if (key == "dev" or s.api_key == key) and _matches(s.metadata, flt)]
     return {"active": [s for s in live if s["status"] != "ended"], "recent": store.recent(key, min(limit, 500), flt)}
