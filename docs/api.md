@@ -56,6 +56,11 @@ See [Rooms](rooms.md) for the guide.
 ## Scoped API keys
 
 `VOXWIRE_API_KEYS` entries can carry a scope: `key:organizationId=o1`. A scoped key stamps that value on the metadata of every session and room it creates, and gets 403 if you send a different one. Every key, scoped or not, only sees its own sessions and rooms, so a leaked scoped key can't touch other organizations' work.
+
+## Health and metrics
+
+| Method | Path | Notes |
+|---|---|---|
 | GET | `/api/health` | `{status, version, active_calls}`, no auth needed |
 | GET | `/api/ready` | 200 `{status: "ready", sfus, sfus_up}` when every SFU answers over gRPC, 503 otherwise; no auth needed. For load balancers |
 | GET | `/metrics` | Prometheus |
