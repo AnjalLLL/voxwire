@@ -190,7 +190,9 @@
     $('detail').hidden = false; $('dId').textContent = id;
     
     $('dMeta').className = 'mono muted'; $('dMeta').textContent = 'Loading…';
-    $('dTranscript').replaceChildren(); $('dRec').replaceChildren();
+    $('dTranscript').replaceChildren();
+    for (const audio of $('dRec').querySelectorAll('audio')) URL.revokeObjectURL(audio.src);
+    $('dRec').replaceChildren();
     try {
       const [s, t] = await Promise.all([api('/api/session/' + id).then(r => r.json()), api(`/api/session/${id}/transcript`).then(r => r.json())]);
       if (mine !== latest) return;  
