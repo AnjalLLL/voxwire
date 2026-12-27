@@ -14,6 +14,7 @@ s = vx.create_session("You are helpful.", provider="openai", voice="alloy", meta
 s = vx.create_session("You are helpful.", provider="gemini", provider_api_key=user_gemini_key)
 s["signaling_url"], s["ice_servers"], s["token"]
 vx.get_session(s["session_id"])     # status, duration…
+vx.get_transcript(s["session_id"])  # {"session_id", "status", "transcript": [{role, text, t}]}
 vx.end_session(s["session_id"])     # hang up
 vx.health()
 vx.list_sessions(limit=20)          # {"active": [...], "recent": [...]}
@@ -44,6 +45,7 @@ voxwire health --url http://localhost:8000
 voxwire session --prompt "Be brief." --api-key …
 voxwire calls --limit 20 --api-key …
 voxwire usage --days 7 --api-key …
+voxwire transcript <session_id> --api-key …
 ```
 
-The client commands (`health`, `session`, `calls`, and `usage`) use `VOXWIRE_URL` and `VOXWIRE_API_KEY` as defaults. Explicit `--url` and `--api-key` flags take precedence. If `VOXWIRE_URL` is unset or empty, the URL defaults to `http://localhost:8000`. `VOXWIRE_API_KEY` is the client key, distinct from the server's `VOXWIRE_API_KEYS`.
+The client commands (`health`, `session`, `calls`, `usage`, and `transcript`) use `VOXWIRE_URL` and `VOXWIRE_API_KEY` as defaults. Explicit `--url` and `--api-key` flags take precedence. If `VOXWIRE_URL` is unset or empty, the URL defaults to `http://localhost:8000`. `VOXWIRE_API_KEY` is the client key, distinct from the server's `VOXWIRE_API_KEYS`.
