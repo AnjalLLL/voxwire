@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Changed
+- A Python test now checks the configuration documentation table against setting defaults.
+
 ### Fixed
 - Outbound calls: a network error or timeout reaching Twilio now returns 502 and finishes the session as `dial_failed`, instead of a generic 500 that left the session `waiting` until it expired.
 - `GET /api/sessions` and `GET /api/usage` now reject `limit` and `days` below 1 with HTTP 422 instead of passing negative values to SQLite, where a negative `LIMIT` means no limit. Existing upper caps are unchanged.
