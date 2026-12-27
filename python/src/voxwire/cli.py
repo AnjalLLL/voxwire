@@ -2,8 +2,9 @@
 import argparse
 import json
 import os
+import sys
 
-from voxwire import VoxwireClient, __version__
+from voxwire import VoxwireClient, VoxwireError, __version__
 
 
 def main(argv=None):
@@ -52,17 +53,21 @@ def main(argv=None):
             print(f"{' and '.join(unset)} unset: listening on 127.0.0.1 only (set VOXWIRE_DEV=1 to override).")
         uvicorn.run("voxwire.app:app", host=host, port=args.port, reload=args.reload)
         return
-    client = VoxwireClient(args.url, api_key=args.api_key)
-    if args.cmd == "health":
-        out = client.health()
-    elif args.cmd == "calls":
-        out = client.list_sessions(args.limit)
-    elif args.cmd == "usage":
-        out = client.usage(args.days)
-    elif args.cmd == "transcript":
-        out = client.get_transcript(args.session_id)
-    else:
-        out = client.create_session(args.prompt)
+    try:
+        client = VoxwireClient(args.url, api_key=args.api_key)
+        if args.cmd == "health":
+            out = client.health()
+        elif args.cmd == "calls":
+            out = client.list_sessions(args.limit)
+        elif args.cmd == "usage":
+            out = client.usage(args.days)
+        elif args.cmd == "transcript":
+            out = client.get_transcript(args.session_id)
+        else:
+            out = client.create_session(args.prompt)
+    except VoxwireError as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(1) from None
     print(json.dumps(out, indent=2))
 
 

@@ -1,8 +1,10 @@
+import json
 from unittest.mock import Mock
 
 import pytest
 
 import voxwire.cli as cli
+from voxwire import VoxwireError
 
 
 def _argv(command, *rest):
@@ -54,3 +56,38 @@ def test_help_does_not_show_api_key(monkeypatch, capsys, command):
         cli.main([command, "--help"])
     assert exc.value.code == 0
     assert "secret-value" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command,method", [
+    ("health", "health"),
+    ("session", "create_session"),
+    ("calls", "list_sessions"),
+    ("usage", "usage"),
+    ("transcript", "get_transcript"),
+])
+@pytest.mark.parametrize("message,status", [("cannot reach server: connection refused", None),
+                                            ("GET /api request failed: 503 unavailable", 503)])
+def test_cli_client_error(client_factory, capsys, command, method, message, status):
+    getattr(client_factory.return_value, method).side_effect = VoxwireError(message, status)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(_argv(command))
+    assert exc.value.code == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert output.err == message + "\n"
+
+
+@pytest.mark.parametrize("command,method", [
+    ("health", "health"),
+    ("session", "create_session"),
+    ("calls", "list_sessions"),
+    ("usage", "usage"),
+    ("transcript", "get_transcript"),
+])
+def test_cli_client_success(client_factory, capsys, command, method):
+    response = {"status": "ok"}
+    getattr(client_factory.return_value, method).return_value = response
+    cli.main(_argv(command))
+    output = capsys.readouterr()
+    assert output.out == json.dumps(response, indent=2) + "\n"
+    assert output.err == ""

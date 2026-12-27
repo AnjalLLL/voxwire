@@ -1,6 +1,6 @@
 # Configuration
 
-Set these in `.env` or as environment variables. This table is generated from `python/src/voxwire/core/config.py`.
+Set these in `.env` or as environment variables. A test checks this table against the defaults in `python/src/voxwire/core/config.py`.
 
 | Variable | Default | Notes |
 |---|---|---|
