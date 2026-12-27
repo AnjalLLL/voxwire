@@ -55,6 +55,16 @@ def test_usage_counts_calls(client):
     assert u["calls"] == before + 1 and u["per_day"] and "active_calls" in u
 
 
+def test_usage_active_calls_are_only_the_callers_own(client):
+    sid = client.post("/api/session", json={}, headers=A).json()["session_id"]
+    sessions.start(sessions.get(sid), ws=None)
+    assert client.get("/api/usage", headers=A).json()["active_calls"] == 1
+    assert client.get("/api/usage", headers=B).json()["active_calls"] == 0
+    # a filter must not change what a key sees
+    assert client.get("/api/usage?metadata.x=1", headers=B).json()["active_calls"] == 0
+    assert sessions.active_count() == 1  # the server-wide number is untouched
+
+
 def test_session_returns_ice_servers(client):
     r = client.post("/api/session", json={}, headers=A).json()
     assert r["ice_servers"][0]["urls"].startswith("stun:")
