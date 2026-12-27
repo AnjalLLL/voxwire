@@ -64,6 +64,10 @@ class VoxwireClient:
     def get_session(self, session_id: str) -> dict:
         return self._request("GET", f"/api/session/{session_id}")
 
+    def get_transcript(self, session_id: str) -> dict:
+        """The conversation so far, or the final one after the call: {session_id, status, transcript}."""
+        return self._request("GET", f"/api/session/{session_id}/transcript")
+
     def end_session(self, session_id: str) -> dict:
         return self._request("DELETE", f"/api/session/{session_id}")
 
