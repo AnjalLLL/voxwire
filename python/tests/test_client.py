@@ -59,6 +59,23 @@ def test_errors_raise(server):
     assert e.value.status is None and e.value.retryable
 
 
+def test_call_posts_to_the_call_route_without_a_signaling_url(monkeypatch):
+    vx = VoxwireClient("http://v.example.com", api_key="k")
+    sent = []
+
+    def fake(method, path, body=None, raw=False):
+        sent.append((method, path, body))
+        return {"session_id": "s1", "status": "waiting"}
+
+    monkeypatch.setattr(vx, "_request", fake)
+    out = vx.call("+15551234567", "Remind the patient.", record=True, metadata={"patient": "p1"})
+    assert sent == [("POST", "/api/call", {"to": "+15551234567", "system_prompt": "Remind the patient.",
+                                           "record": True, "metadata": {"patient": "p1"}})]
+    assert out == {"session_id": "s1", "status": "waiting"}  # no signaling_url
+    vx.call("+15551234567")
+    assert sent[-1][2] == {"to": "+15551234567", "system_prompt": None}
+
+
 def test_https_maps_to_wss():
     assert VoxwireClient("https://x.io/").signaling_url("1") == "wss://x.io/ws/signaling/1"
 

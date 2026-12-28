@@ -61,6 +61,12 @@ class VoxwireClient:
         session["signaling_url"] = self.signaling_url(session["session_id"], session.get("token"))
         return session
 
+    def call(self, to: str, system_prompt: Optional[str] = None, **options) -> dict:
+        """Have the AI phone a number (`to` in E.164 format, such as "+15551234567"). Takes the same options as
+        create_session. The server needs Twilio set up (see docs/phone.md). Returns the session; it has no
+        `signaling_url`, because no browser joins a phone call."""
+        return self._request("POST", "/api/call", {"to": to, "system_prompt": system_prompt, **options})
+
     def get_session(self, session_id: str) -> dict:
         return self._request("GET", f"/api/session/{session_id}")
 
