@@ -4,8 +4,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
 ### Changed
 - A Python test now checks the configuration documentation table against setting defaults.
+- The server's locked dependencies are updated, including google-genai 3.12 (from 2.8), grpcio 1.86 and aiohttp 3.14.5.
 
 ### Fixed
 - Gemini: context added mid-call with `PATCH /api/session/{id}` now reaches the AI. Before, the API answered 200 but Gemini ignored it. The AI looks the context up when a question is about what the user has open or is doing, so an update never starts a reply or cuts one off.
@@ -26,6 +29,23 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - JS SDK: `room.droppedTracks` counts remote tracks that arrived on a mid no server offer named, and each one logs a `voxwire:` console warning. Before, they were dropped silently.
 - `room-bench.mjs`: `--per-browser N` puts N bots in each Chromium process, `--throttle X` slows each bot's CPU X times, and it reports per audio track whether it was offered, delivered by the SDK, dropped, or flowing, and names speakers whose microphone failed.
 - Docs: the phone guide now says barge-in stops Twilio-buffered audio, matching the `clear` event fix.
+
+### Contributors
+Thank you to the 13 people whose work is in this release:
+
+- [Sophonie Sapeya Kanedja](https://github.com/sapeya-dev): phone guide ([#68](https://github.com/AnjalLLL/voxwire/pull/68))
+- [Indra Prasetya](https://github.com/prascli): `limit` and `days` checks ([#69](https://github.com/AnjalLLL/voxwire/pull/69))
+- [T sivapriya](https://github.com/sivapriya874): dashboard errors ([#70](https://github.com/AnjalLLL/voxwire/pull/70))
+- [Rob McElvenny](https://github.com/cheenobi): CLI environment defaults ([#71](https://github.com/AnjalLLL/voxwire/pull/71))
+- [Aditya Kumar Nath](https://github.com/Marzykun): dashboard Room filter ([#77](https://github.com/AnjalLLL/voxwire/pull/77))
+- [Vuap12](https://github.com/Vuap12): call transcripts in the client and CLI ([#78](https://github.com/AnjalLLL/voxwire/pull/78))
+- [Shaariff53](https://github.com/Shaariff53): Twilio network errors ([#79](https://github.com/AnjalLLL/voxwire/pull/79))
+- [Akinwumi Michael](https://github.com/9jaDevo): CLI error messages ([#92](https://github.com/AnjalLLL/voxwire/pull/92))
+- [Shrey Sharma](https://github.com/shreyXugsot): configuration docs test ([#93](https://github.com/AnjalLLL/voxwire/pull/93))
+- [Mehal Srivastava](https://github.com/MeHalogen): per-key active calls and non-JSON Twilio answers ([#94](https://github.com/AnjalLLL/voxwire/pull/94), [#99](https://github.com/AnjalLLL/voxwire/pull/99))
+- [adarshdesigner-in](https://github.com/adarshdesigner-in): REST API docs table ([#95](https://github.com/AnjalLLL/voxwire/pull/95))
+- [Kavyansh Singh](https://github.com/kaz004): dashboard recordings memory ([#96](https://github.com/AnjalLLL/voxwire/pull/96))
+- [Vaishnavi Sinha](https://github.com/Vaishnavi-020): expired sessions ([#97](https://github.com/AnjalLLL/voxwire/pull/97))
 
 ## [0.6.1] - 2026-12-11
 
