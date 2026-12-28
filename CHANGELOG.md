@@ -23,6 +23,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - The dashboard releases recording URLs when you open another call.
 
 ### Added
+- Dashboard: show each speaker's `identity` label in room transcripts when present (falling back to `AI` / `Caller`).
 - Python client `get_transcript(session_id)` and CLI `voxwire transcript <session_id>` fetch a call's transcript (`GET /api/session/{id}/transcript`), with the same `--url`/`--api-key` options (and `VOXWIRE_URL`/`VOXWIRE_API_KEY` defaults) as the other client commands.
 - Dashboard: the Channel filter has a Room option, so you can show only the calls of AI agents in rooms.
 - The Python CLI reads `VOXWIRE_URL` and `VOXWIRE_API_KEY` as defaults for client commands; explicit flags take precedence.
