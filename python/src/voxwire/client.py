@@ -33,7 +33,8 @@ class VoxwireClient:
         self.api_key = api_key
         self.timeout = timeout
 
-    def _request(self, method: str, path: str, body: Optional[dict] = None) -> dict:
+    def _request(self, method: str, path: str, body: Optional[dict] = None, raw: bool = False):
+        """The parsed JSON answer, or with `raw=True` the answer's bytes (a recording)."""
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(self.base_url + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
@@ -41,7 +42,8 @@ class VoxwireClient:
             req.add_header("Authorization", f"Bearer {self.api_key}")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read() or b"{}")
+                content = resp.read()
+                return content if raw else json.loads(content or b"{}")
         except urllib.error.HTTPError as e:
             raise VoxwireError(f"{method} {path} failed: {e.code} {e.read().decode(errors='replace')}", e.code) from e
         except urllib.error.URLError as e:
@@ -67,6 +69,13 @@ class VoxwireClient:
     def get_transcript(self, session_id: str) -> dict:
         """The conversation so far, or the final one after the call: {session_id, status, transcript}."""
         return self._request("GET", f"/api/session/{session_id}/transcript")
+
+    def get_recording(self, session_id: str, side: str) -> bytes:
+        """The call's recording as a WAV file's bytes. `side` is "user" (the caller) or "ai"; the call must
+        have been created with record=True. A call without that recording raises VoxwireError (404)."""
+        if side not in ("user", "ai"):
+            raise ValueError('side must be "user" or "ai"')
+        return self._request("GET", f"/api/session/{quote(session_id)}/recording/{side}", raw=True)
 
     def end_session(self, session_id: str) -> dict:
         return self._request("DELETE", f"/api/session/{session_id}")

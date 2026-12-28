@@ -4,6 +4,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- The Python client has `get_recording(session_id, side)`, and the CLI has `voxwire recording <session_id> --side user|ai --output call.wav`, to download a call's recording as a WAV file.
+
 ## [0.7.0] - 2026-12-28
 
 ### Changed

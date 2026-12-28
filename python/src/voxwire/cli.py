@@ -23,8 +23,9 @@ def main(argv=None):
         "calls": "list active and recent calls",
         "usage": "show call and minute totals",
         "transcript": "fetch a call's transcript",
+        "recording": "download a call's recording as a WAV file",
     }
-    for name in ("health", "session", "calls", "usage", "transcript"):
+    for name in ("health", "session", "calls", "usage", "transcript", "recording"):
         p = sub.add_parser(name, help=helps[name])
         p.add_argument("--url", default=os.environ.get("VOXWIRE_URL") or "http://localhost:8000")
         p.add_argument("--api-key", default=os.environ.get("VOXWIRE_API_KEY"))
@@ -36,6 +37,10 @@ def main(argv=None):
             p.add_argument("--days", type=int, default=30, help="how many days to total")
         elif name == "transcript":
             p.add_argument("session_id", help="the call's session id")
+        elif name == "recording":
+            p.add_argument("session_id", help="the call's session id")
+            p.add_argument("--side", choices=["user", "ai"], required=True, help="whose audio: the caller or the AI")
+            p.add_argument("--output", required=True, help="where to write the WAV file, e.g. call.wav")
 
     args = parser.parse_args(argv)
     if args.cmd == "serve":
@@ -63,6 +68,12 @@ def main(argv=None):
             out = client.usage(args.days)
         elif args.cmd == "transcript":
             out = client.get_transcript(args.session_id)
+        elif args.cmd == "recording":
+            audio = client.get_recording(args.session_id, args.side)
+            with open(args.output, "wb") as f:
+                f.write(audio)
+            print(f"wrote {len(audio)} bytes to {args.output}")
+            return
         else:
             out = client.create_session(args.prompt)
     except VoxwireError as error:
