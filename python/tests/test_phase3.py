@@ -20,7 +20,7 @@ from voxwire.core.config import SECRET, settings
 from voxwire.core.session_manager import Session, make_token, sessions
 from voxwire.services import webhooks
 from voxwire.services.audio_pipeline import AudioPipeline
-from voxwire.services.gemini_client import EchoClient, GeminiLiveClient
+from voxwire.services.gemini_client import CONTEXT_TOOL, EchoClient, GeminiLiveClient
 from voxwire.services.openai_client import OpenAIRealtimeClient
 from voxwire.services.providers import resolve_provider
 from voxwire.services.twilio_bridge import TwilioBridge, stream_twiml, valid_signature
@@ -145,6 +145,34 @@ def test_gemini_handles_transcripts_and_tools():
     audio = asyncio.run(run())
     assert audio == b"\x00\x01" and got == [("user", "hi"), ("ai", "hello")]
     assert sent[0].id == "c1" and sent[0].response == {"ok": "book"}
+
+
+def test_gemini_looks_up_call_context_without_the_tool_webhook():
+    sent, webhook = [], []
+
+    async def on_tool(name, args):
+        webhook.append(name)
+        return {"ok": True}
+
+    async def run():
+        c = GeminiLiveClient(api_key="test-key", on_tool_call=on_tool)
+
+        async def _record(function_responses):
+            sent.extend(function_responses)
+
+        c.session = NS(send_tool_response=_record)
+        await c.add_context("page 4")
+        await c.add_context("page 5")
+        await c._run_tools([NS(id="1", name=CONTEXT_TOOL, args=None), NS(id="2", name="book", args={})])
+        c.on_tool_call = None  # a call without tools can still look context up
+        await c._handle(NS(data=None, server_content=None,
+                           tool_call=NS(function_calls=[NS(id="3", name=CONTEXT_TOOL, args=None)])))
+        await asyncio.sleep(0.05)
+
+    asyncio.run(run())
+    facts = {"facts_oldest_first": ["page 4", "page 5"]}
+    assert [(r.id, r.response) for r in sent] == [("1", facts), ("2", {"ok": True}), ("3", facts)]
+    assert webhook == ["book"]
 
 
 def test_openai_handles_events():

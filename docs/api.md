@@ -30,7 +30,7 @@ Returns the session plus `token`, `ice_servers` (and `signaling_url` when you us
 | GET | `/api/session/{id}` | status, duration, provider, end_reason, metadata. Works for live and ended calls |
 | GET | `/api/session/{id}/transcript` | `{transcript: [{role, text, t}]}` |
 | GET | `/api/session/{id}/recording/{user\|ai}` | WAV |
-| PATCH | `/api/session/{id}` | `{context}` tells the AI something mid-call (for example the page the student opened). It doesn't start a reply. `{metadata}` merges metadata. 409 for context before the call starts |
+| PATCH | `/api/session/{id}` | `{context}` tells the AI something mid-call (for example the page the student opened). It doesn't start a reply. Gemini looks up the latest 20 updates when a question is about what the user has open or is doing; put facts you know up front, such as their name, in `system_prompt`. `{metadata}` merges metadata. 409 for context before the call starts |
 | DELETE | `/api/session/{id}` | ends a live call |
 | GET | `/api/sessions` | active and recent calls. Filter by metadata: `?metadata.organizationId=o1` |
 | GET | `/api/usage?days=30` | calls and minutes. Takes the same `metadata.<key>=<value>` filters, so you can count usage per tenant |

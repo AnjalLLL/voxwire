@@ -8,6 +8,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - A Python test now checks the configuration documentation table against setting defaults.
 
 ### Fixed
+- Gemini: context added mid-call with `PATCH /api/session/{id}` now reaches the AI. Before, the API answered 200 but Gemini ignored it. The AI looks the context up when a question is about what the user has open or is doing, so an update never starts a reply or cuts one off.
 - `GET /api/sessions` now excludes expired waiting sessions from the active session list.
 - `GET /api/usage` counts only the caller's own active calls in `active_calls` when there is no metadata filter. Before, it counted every active call on the server, so another API key could see the number of calls of the others, and the number changed as soon as a filter was added. The `dev` key (no keys configured) still sees everything.
 - REST API docs: add a `Health and metrics` heading and table header so `/api/health`, `/api/ready`, and `/metrics` render as a Markdown table.

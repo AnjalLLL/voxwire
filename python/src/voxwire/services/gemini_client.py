@@ -1,6 +1,8 @@
 import asyncio
 import contextlib
 import logging
+from collections import deque
+
 from google import genai
 from google.genai import types
 from voxwire.core.config import settings
@@ -8,6 +10,15 @@ from voxwire.core.config import settings
 logger = logging.getLogger(__name__)
 
 GEMINI_OUTPUT_RATE = 24000
+
+# Gemini Live ignores context sent as an unfinished turn, and answers (or cuts itself off) when it is sent as a
+# finished turn or live text. So the AI looks mid-call context up itself, with a tool that is answered here.
+# Test wording changes against the live API: a broader prompt made the AI stop using the caller's own tools.
+CONTEXT_TOOL = "voxwire_call_context"
+CONTEXT_PROMPT = (
+    f"\n\nBefore answering anything that depends on what the user has open, is looking at or is doing right now, "
+    f"call {CONTEXT_TOOL} to get the latest facts, even if you called it before. Don't mention the tool."
+)
 
 
 class GeminiLiveClient:
@@ -29,12 +40,13 @@ class GeminiLiveClient:
         self._stack = contextlib.AsyncExitStack()
         self._response_queue: asyncio.Queue = asyncio.Queue()
         self._recv_task = None
+        self._context: deque[str] = deque(maxlen=20)  # newest last; bounds what one lookup returns
 
     async def connect(self, system_prompt: str = "You are a helpful AI assistant on a voice call."):
         logger.info(f"Connecting to Gemini Live API with model {self.model}")
         config = types.LiveConnectConfig(
             response_modalities=[types.Modality.AUDIO],
-            system_instruction=system_prompt,
+            system_instruction=system_prompt + CONTEXT_PROMPT,
             input_audio_transcription=types.AudioTranscriptionConfig(),
             output_audio_transcription=types.AudioTranscriptionConfig(),
         )
@@ -44,13 +56,16 @@ class GeminiLiveClient:
                 if self.voice else None,
                 language_code=self.language,
             )
-        if self.tools:
-            config.tools = [types.Tool(function_declarations=[
-                types.FunctionDeclaration(
-                    name=t["name"], description=t["description"], parameters_json_schema=t["parameters"]
-                )
-                for t in self.tools
-            ])]
+        # declared on every call: tools can't be added once the session is open
+        config.tools = [types.Tool(function_declarations=[
+            types.FunctionDeclaration(
+                name=CONTEXT_TOOL, description="The latest facts about this call, such as what the user has open.",
+                parameters_json_schema={"type": "object", "properties": {}},
+            ),
+            *(types.FunctionDeclaration(
+                name=t["name"], description=t["description"], parameters_json_schema=t["parameters"]
+            ) for t in self.tools),
+        ])]
         # live.connect() is an async context manager, not an awaitable
         self.session = await self._stack.enter_async_context(
             self.client.aio.live.connect(model=self.model, config=config)
@@ -83,15 +98,22 @@ class GeminiLiveClient:
                     self.on_transcript("user", sc.input_transcription.text)
                 if sc.output_transcription and sc.output_transcription.text:
                     self.on_transcript("ai", sc.output_transcription.text)
-        if message.tool_call and self.on_tool_call:
+        if message.tool_call:
             # Run tools concurrently so a slow webhook doesn't stall audio receive.
             asyncio.create_task(self._run_tools(message.tool_call.function_calls))
 
     async def _run_tools(self, calls):
-        results = await asyncio.gather(*(self.on_tool_call(c.name, c.args or {}) for c in calls))
+        results = await asyncio.gather(*(self._run_tool(c.name, c.args or {}) for c in calls))
         await self.session.send_tool_response(function_responses=[
             types.FunctionResponse(id=c.id, name=c.name, response=r) for c, r in zip(calls, results)
         ])
+
+    async def _run_tool(self, name: str, args: dict) -> dict:
+        if name == CONTEXT_TOOL:
+            return {"facts_oldest_first": list(self._context)}
+        if not self.on_tool_call:
+            return {"error": f"unknown tool {name}"}
+        return await self.on_tool_call(name, args)
 
     def _clear_queue(self):
         while not self._response_queue.empty():
@@ -110,9 +132,8 @@ class GeminiLiveClient:
         return await self._response_queue.get()
 
     async def add_context(self, text: str):
-        """Mid-call context (e.g. the page the student opened). Doesn't start a reply on its own."""
-        await self.session.send_client_content(
-            turns=types.Content(role="user", parts=[types.Part(text=f"[Context update] {text}")]), turn_complete=False)
+        """Mid-call context (e.g. the page the student opened). The AI looks it up when it needs it."""
+        self._context.append(text)
 
     async def close(self):
         if self._recv_task:
