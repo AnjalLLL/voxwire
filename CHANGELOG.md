@@ -8,8 +8,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - A Python test now checks the configuration documentation table against setting defaults.
 
 ### Fixed
-- REST API docs: add a `Health and metrics` heading and table header so `/api/health`, `/api/ready`, and `/metrics` render as a Markdown table.
+- `GET /api/sessions` now excludes expired waiting sessions from the active session list.
 - `GET /api/usage` counts only the caller's own active calls in `active_calls` when there is no metadata filter. Before, it counted every active call on the server, so another API key could see the number of calls of the others, and the number changed as soon as a filter was added. The `dev` key (no keys configured) still sees everything.
+- REST API docs: add a `Health and metrics` heading and table header so `/api/health`, `/api/ready`, and `/metrics` render as a Markdown table.
 - CLI client commands now print the `VoxwireError` message to stderr and exit with status 1 instead of showing a Python traceback; stdout stays empty on failure.
 - Outbound calls: a network error or timeout reaching Twilio now returns 502 and finishes the session as `dial_failed`, instead of a generic 500 that left the session `waiting` until it expired.
 - `GET /api/sessions` and `GET /api/usage` now reject `limit` and `days` below 1 with HTTP 422 instead of passing negative values to SQLite, where a negative `LIMIT` means no limit. Existing upper caps are unchanged.
