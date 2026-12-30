@@ -58,6 +58,28 @@ def test_rate_limit(client, monkeypatch):
     assert codes == [200, 200, 429]
 
 
+def test_rate_limit_sends_retry_after(client, monkeypatch):
+    monkeypatch.setattr(settings, "SESSION_CREATE_PER_MINUTE", 1)
+    now = 1000.0
+    monkeypatch.setattr(auth.time, "monotonic", lambda: now)
+    assert client.post("/api/session", json={}, headers=H).status_code == 200
+    now = 1059.2
+    limited = client.post("/api/session", json={}, headers=H)
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "1"
+    now = 1030.2
+    limited = client.post("/api/session", json={}, headers=H)
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "30"
+
+
+def test_rate_limit_zero_is_safe_and_has_retry_after(client, monkeypatch):
+    monkeypatch.setattr(settings, "SESSION_CREATE_PER_MINUTE", 0)
+    limited = client.post("/api/session", json={}, headers=H)
+    assert limited.status_code == 429
+    assert int(limited.headers["Retry-After"]) >= 1
+
+
 def test_concurrent_call_limit(client, monkeypatch):
     monkeypatch.setattr(settings, "MAX_CONCURRENT_CALLS", 0)
     assert client.post("/api/session", json={}, headers=H).status_code == 429

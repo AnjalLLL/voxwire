@@ -1,5 +1,6 @@
 """API-key auth and a per-key rate limit for the REST API."""
 import logging
+import math
 import time
 from collections import defaultdict, deque
 
@@ -27,7 +28,13 @@ def rate_limit(key: str) -> None:
     while window and now - window[0] > 60:
         window.popleft()
     if len(window) >= settings.SESSION_CREATE_PER_MINUTE:
-        raise HTTPException(429, "too many sessions created, slow down")
+        # The oldest hit leaves the window at window[0] + 60; with no hits (limit 0) wait one window.
+        wait = 60.0 if not window else max(1.0, 60.0 - (now - window[0]))
+        raise HTTPException(
+            429,
+            "too many sessions created, slow down",
+            headers={"Retry-After": str(math.ceil(wait))},
+        )
     window.append(now)
 
 
