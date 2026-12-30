@@ -91,3 +91,25 @@ def test_cli_client_success(client_factory, capsys, command, method):
     output = capsys.readouterr()
     assert output.out == json.dumps(response, indent=2) + "\n"
     assert output.err == ""
+
+
+@pytest.mark.parametrize("command,method,option,number", [
+    ("calls", "list_sessions", "--limit", 20),
+    ("usage", "usage", "--days", 7),
+])
+def test_cli_metadata_filter(client_factory, command, method, option, number):
+    cli.main([command, option, str(number), "--metadata", "organizationId=o1",
+              "--metadata", "tag=a=b", "--metadata", "empty="])
+    getattr(client_factory.return_value, method).assert_called_once_with(
+        number, metadata={"organizationId": "o1", "tag": "a=b", "empty": ""}
+    )
+
+
+@pytest.mark.parametrize("command", ["calls", "usage"])
+@pytest.mark.parametrize("value", ["invalid", "=missing-key"])
+def test_cli_invalid_metadata_filter(client_factory, capsys, command, value):
+    with pytest.raises(SystemExit) as exc:
+        cli.main([command, "--metadata", value])
+    assert exc.value.code == 2
+    assert "KEY=VALUE" in capsys.readouterr().err
+    client_factory.assert_not_called()

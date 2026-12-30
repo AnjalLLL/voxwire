@@ -117,7 +117,8 @@ def test_cli_recording_writes_the_file(server, tmp_path, capsys):
     assert out.read_bytes() == b"RIFF\x00\x01WAVE"
     assert str(out) in capsys.readouterr().out
     with pytest.raises(SystemExit) as e:
-        main(["recording", "abc", "--side", "ai", "--output", str(tmp_path / "x.wav"), "--url", server, "--api-key", "k"])
+        main(["recording", "abc", "--side", "ai", "--output", str(tmp_path / "x.wav"),
+              "--url", server, "--api-key", "k"])
     assert e.value.code == 1
     assert not (tmp_path / "x.wav").exists()  # nothing written for a call with no recording
 

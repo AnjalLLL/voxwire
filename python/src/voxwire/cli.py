@@ -7,6 +7,13 @@ import sys
 from voxwire import VoxwireClient, VoxwireError, __version__
 
 
+def _metadata_pair(value):
+    key, sep, val = value.partition("=")
+    if not sep or not key:
+        raise argparse.ArgumentTypeError("metadata must be KEY=VALUE")
+    return key, val
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="voxwire", description="Real-time voice AI calls over WebRTC.")
     parser.add_argument("--version", action="version", version=f"voxwire {__version__}")
@@ -29,6 +36,9 @@ def main(argv=None):
         p = sub.add_parser(name, help=helps[name])
         p.add_argument("--url", default=os.environ.get("VOXWIRE_URL") or "http://localhost:8000")
         p.add_argument("--api-key", default=os.environ.get("VOXWIRE_API_KEY"))
+        if name in ("calls", "usage"):
+            p.add_argument("--metadata", action="append", type=_metadata_pair, metavar="KEY=VALUE",
+                           help="filter by metadata (repeatable)")
         if name == "session":
             p.add_argument("--prompt", help="system prompt for the AI")
         elif name == "calls":
@@ -63,9 +73,9 @@ def main(argv=None):
         if args.cmd == "health":
             out = client.health()
         elif args.cmd == "calls":
-            out = client.list_sessions(args.limit)
+            out = client.list_sessions(args.limit, metadata=dict(args.metadata) if args.metadata else None)
         elif args.cmd == "usage":
-            out = client.usage(args.days)
+            out = client.usage(args.days, metadata=dict(args.metadata) if args.metadata else None)
         elif args.cmd == "transcript":
             out = client.get_transcript(args.session_id)
         elif args.cmd == "recording":
