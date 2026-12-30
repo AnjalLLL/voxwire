@@ -14,7 +14,9 @@ s = vx.create_session("You are helpful.", provider="openai", voice="alloy", meta
 s = vx.create_session("You are helpful.", provider="gemini", provider_api_key=user_gemini_key)
 s["signaling_url"], s["ice_servers"], s["token"]
 vx.get_session(s["session_id"])     # status, duration…
+vx.call("+15551234567", "Remind the patient about tomorrow 10:00.")  # outbound phone call; same options as create_session
 vx.get_transcript(s["session_id"])  # {"session_id", "status", "transcript": [{role, text, t}]}
+vx.get_recording(s["session_id"], "user")  # a WAV file as bytes; side is "user" or "ai"; needs record=True
 vx.end_session(s["session_id"])     # hang up
 vx.health()
 vx.list_sessions(limit=20)          # {"active": [...], "recent": [...]}
@@ -45,7 +47,12 @@ voxwire health --url http://localhost:8000
 voxwire session --prompt "Be brief." --api-key …
 voxwire calls --limit 20 --api-key …
 voxwire usage --days 7 --api-key …
+voxwire calls --metadata organizationId=o1 --metadata tier=pro --api-key …
+voxwire usage --metadata organizationId=o1 --api-key …
 voxwire transcript <session_id> --api-key …
+voxwire recording <session_id> --side user --output call.wav --api-key …   # side: user or ai
 ```
 
-The client commands (`health`, `session`, `calls`, `usage`, and `transcript`) use `VOXWIRE_URL` and `VOXWIRE_API_KEY` as defaults. Explicit `--url` and `--api-key` flags take precedence. If `VOXWIRE_URL` is unset or empty, the URL defaults to `http://localhost:8000`. `VOXWIRE_API_KEY` is the client key, distinct from the server's `VOXWIRE_API_KEYS`.
+Use repeatable `--metadata KEY=VALUE` options with `calls` and `usage` to filter by multiple metadata fields. Values may contain `=`.
+
+The client commands (`health`, `session`, `calls`, `usage`, `transcript`, and `recording`) use `VOXWIRE_URL` and `VOXWIRE_API_KEY` as defaults. Explicit `--url` and `--api-key` flags take precedence. If `VOXWIRE_URL` is unset or empty, the URL defaults to `http://localhost:8000`. `VOXWIRE_API_KEY` is the client key, distinct from the server's `VOXWIRE_API_KEYS`.

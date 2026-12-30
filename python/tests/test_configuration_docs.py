@@ -20,3 +20,11 @@ def test_configuration_table_matches_settings_defaults():
         expected = json.dumps(default, ensure_ascii=False) if isinstance(default, str) else str(default)
         assert name in rows, f"Missing setting in configuration table: {name}"
         assert rows[name] == expected, f"{name}: documented {rows[name]}, expected {expected}"
+
+
+def test_unknown_dotenv_settings_are_ignored(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("UNKNOWN_LEGACY_SETTING=old-value\nPION_GRPC_URL=localhost:60051\n", encoding="utf-8")
+    settings = Settings(_env_file=env_file)
+    assert settings.PION_GRPC_URL == "localhost:60051"
+    assert "UNKNOWN_LEGACY_SETTING" not in settings.model_dump()

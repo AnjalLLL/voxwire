@@ -8,8 +8,6 @@ Set these in `.env` or as environment variables. A test checks this table agains
 | `GEMINI_MODEL` | `"gemini-2.5-flash-native-audio-preview-09-2025"` |  |
 | `PION_GRPC_URL` | `"localhost:50051"` | comma-separated for several SFUs; each new room or call goes to the least busy one and stays there |
 | `SFU_TIMEOUT_SECONDS` | `5.0` |  |
-| `ELEVENLABS_API_KEY` | `None` |  |
-| `ELEVENLABS_VOICE_ID` | `"21m00Tcm4TlvDq8ikWAM"` |  |
 | `STUN_SERVER` | `"stun:stun.l.google.com:19302"` | also read by the SFU |
 | `TURN_ENABLED` | `False` | the SFU also uses `TURN_URL` (comma-separated URLs, e.g. a `turns:…:443?transport=tcp` one) |
 | `TURN_URL` | `""` |  |
