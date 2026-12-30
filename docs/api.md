@@ -32,8 +32,8 @@ Returns the session plus `token`, `ice_servers` (and `signaling_url` when you us
 | GET | `/api/session/{id}/recording/{user\|ai}` | WAV |
 | PATCH | `/api/session/{id}` | `{context}` tells the AI something mid-call (for example the page the student opened). It doesn't start a reply. Gemini looks up the latest 20 updates when a question is about what the user has open or is doing; put facts you know up front, such as their name, in `system_prompt`. `{metadata}` merges metadata. 409 for context before the call starts |
 | DELETE | `/api/session/{id}` | ends a live call |
-| GET | `/api/sessions` | active and recent calls. Filter by metadata: `?metadata.organizationId=o1` |
-| GET | `/api/usage?days=30` | calls and minutes. Takes the same `metadata.<key>=<value>` filters, so you can count usage per tenant |
+| GET | `/api/sessions` | Active and recent calls. `limit` applies only to `recent`, leaving `active` unchanged. The default is 50. Values above 500 are capped at 500 and values below 1 return HTTP 422. Filter by metadata: `?metadata.organizationId=o1` |
+| GET | `/api/usage?days=30` | Call and minute totals. `days` sets the lookback period and defaults to 30. Values above 365 are capped at 365 and values below 1 return HTTP 422. Takes the same `metadata.<key>=<value>` filters, so you can count usage per tenant |
 | POST | `/api/call` | outbound phone call, see [Phone](phone.md) |
 
 ## Rooms
