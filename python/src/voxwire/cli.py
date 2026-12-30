@@ -80,8 +80,12 @@ def main(argv=None):
             out = client.get_transcript(args.session_id)
         elif args.cmd == "recording":
             audio = client.get_recording(args.session_id, args.side)
-            with open(args.output, "wb") as f:
-                f.write(audio)
+            try:
+                with open(args.output, "wb") as f:
+                    f.write(audio)
+            except OSError as error:
+                print(f"Cannot write {args.output}: {error.strerror or error}", file=sys.stderr)
+                raise SystemExit(1) from None
             print(f"wrote {len(audio)} bytes to {args.output}")
             return
         else:
