@@ -5,14 +5,11 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Added
-- The Python client has `get_recording(session_id, side)`, and the CLI has `voxwire recording <session_id> --side user|ai --output call.wav`, to download a call's recording as a WAV file.
+- The Python client has `get_recording(session_id, side)`, and the CLI has `voxwire recording <session_id> --side user|ai --output call.wav`, to download a call's recording as a WAV file. If the file can't be written, the command prints an error and exits with status 1.
 - Dashboard: add a `Waiting` option to the Status filter so sessions created but not yet joined can be filtered directly.
 - Python CLI: `calls` and `usage` accept repeatable `--metadata KEY=VALUE` filters.
 - Dashboard: show each speaker's `identity` label in room transcripts when present (falling back to `AI` / `Caller`).
 - The Python client has `call(to, system_prompt=None, **options)`, which starts an outbound phone call through `POST /api/call`.
-
-### Fixed
-- The recording CLI reports an output file error on stderr and exits with status 1 without a traceback.
 
 ### Removed
 - The unused ElevenLabs TTS stub, its two settings, and the unused float PCM conversion helpers. Old `.env` files with these settings still load.
