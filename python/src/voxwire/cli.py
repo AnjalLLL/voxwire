@@ -30,9 +30,10 @@ def main(argv=None):
         "calls": "list active and recent calls",
         "usage": "show call and minute totals",
         "transcript": "fetch a call's transcript",
+        "end": "end a live call",
         "recording": "download a call's recording as a WAV file",
     }
-    for name in ("health", "session", "calls", "usage", "transcript", "recording"):
+    for name in ("health", "session", "calls", "usage", "transcript", "end", "recording"):
         p = sub.add_parser(name, help=helps[name])
         p.add_argument("--url", default=os.environ.get("VOXWIRE_URL") or "http://localhost:8000")
         p.add_argument("--api-key", default=os.environ.get("VOXWIRE_API_KEY"))
@@ -45,7 +46,7 @@ def main(argv=None):
             p.add_argument("--limit", type=int, default=50, help="how many recent calls to return")
         elif name == "usage":
             p.add_argument("--days", type=int, default=30, help="how many days to total")
-        elif name == "transcript":
+        elif name in ("transcript", "end"):
             p.add_argument("session_id", help="the call's session id")
         elif name == "recording":
             p.add_argument("session_id", help="the call's session id")
@@ -78,6 +79,8 @@ def main(argv=None):
             out = client.usage(args.days, metadata=dict(args.metadata) if args.metadata else None)
         elif args.cmd == "transcript":
             out = client.get_transcript(args.session_id)
+        elif args.cmd == "end":
+            out = client.end_session(args.session_id)
         elif args.cmd == "recording":
             audio = client.get_recording(args.session_id, args.side)
             with open(args.output, "wb") as f:
