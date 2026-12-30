@@ -45,6 +45,8 @@
   tbody tr { cursor: pointer; }
   tbody tr:hover, tbody tr[aria-selected="true"] { background: var(--surface-2); }
   .mono { font-family: var(--mono); font-size: 13px; }
+  .link { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+  .link:hover { text-decoration: underline; }
   .pill { padding: 2px 8px; border-radius: 99px; font-size: 12px; background: var(--surface-2); }
   .pill.active { background: rgba(34,197,94,.15); color: var(--accent); }
   .bars { display: flex; align-items: flex-end; gap: 3px; height: 80px; }
@@ -177,9 +179,24 @@
     const status = el('span', c.status, 'pill' + (c.status === 'active' ? ' active' : ''));
     const cells = [fmtTime(c.started_at || c.created_at), status, c.channel || '–', c.provider || '–',
                    fmtDur(c.duration_seconds), c.end_reason || '–', c.session_id.slice(0, 8)];
-    cells.forEach((v, i) => { const td = el('td', typeof v === 'string' ? v : null, i === 6 ? 'mono' : ''); if (typeof v !== 'string') td.append(v); tr.append(td); });
     const open = () => { document.querySelectorAll('tbody tr').forEach(r => r.removeAttribute('aria-selected')); tr.setAttribute('aria-selected', 'true'); detail(c.session_id); };
-    tr.onclick = open; tr.onkeydown = e => { if (e.key === 'Enter') open(); };
+    cells.forEach((v, i) => {
+      const td = el('td', typeof v === 'string' && i !== 6 ? v : null, i === 6 ? 'mono' : '');
+      if (i === 6) {
+        // A real button so screen readers announce that the call can be opened.
+        const b = el('button', c.session_id.slice(0, 8), 'link');
+        b.type = 'button';
+        b.setAttribute('aria-label', `Open call ${c.session_id}`);
+        b.onclick = e => { e.stopPropagation(); open(); };
+        td.append(b);
+      } else if (typeof v !== 'string') td.append(v);
+      tr.append(td);
+    });
+    tr.onclick = e => { if (!e.target.closest('button')) open(); };
+    tr.onkeydown = e => {
+      if (e.target !== tr) return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    };
     return tr;
   }
 
