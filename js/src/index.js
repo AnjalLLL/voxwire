@@ -37,7 +37,11 @@ export class Call {
    */
   on(event, fn) {
     (this._handlers[event] ||= []).push(fn);
-    return () => { this._handlers[event] = this._handlers[event].filter(f => f !== fn); };
+    if (event === 'track' && this.remoteStream) {
+      const past = this.remoteStream;
+      queueMicrotask(() => { if (this._handlers.track?.includes(fn)) fn(past); });
+    }
+    return () => { this._handlers[event] = (this._handlers[event] || []).filter(f => f !== fn); };
   }
 
   _emit(event, data) {

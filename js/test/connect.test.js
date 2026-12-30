@@ -113,6 +113,39 @@ test('transcript and recording messages become events', async () => {
   ]);
 });
 
+test('a track listener added after connect() gets the remote stream once', async () => {
+  const p = connect('ws://x/s', env());
+  await tick();
+  const pc = FakePC.last;
+  FakePC.last.setIce('connected');
+  const call = await p;
+  const early = [];
+  call.on('track', s => early.push(s));
+  const stream = new FakeStream();
+  pc.ontrack({ streams: [stream] });
+  const late = [];
+  call.on('track', s => late.push(s));
+  await tick();
+  assert.equal(early.length, 1);
+  assert.deepEqual(late, [stream]);
+  call.hangup();
+});
+
+test('a track listener unsubscribed before the replay microtask does not fire', async () => {
+  const p = connect('ws://x/s', env());
+  await tick();
+  FakePC.last.setIce('connected');
+  const call = await p;
+  const stream = new FakeStream();
+  FakePC.last.ontrack({ streams: [stream] });
+  let calls = 0;
+  const off = call.on('track', () => { calls++; });
+  off();
+  await tick();
+  assert.equal(calls, 0);
+  call.hangup();
+});
+
 test('opts.token goes in the first message, not the URL', async () => {
   const p = connect('ws://x/ws/signaling/s1', { ...env(), token: 'tok' });
   await tick();
