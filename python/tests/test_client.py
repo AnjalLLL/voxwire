@@ -140,6 +140,19 @@ def test_cli_recording_writes_the_file(server, tmp_path, capsys):
     assert not (tmp_path / "x.wav").exists()  # nothing written for a call with no recording
 
 
+def test_cli_recording_reports_unwritable_output(server, tmp_path, capsys):
+    out = tmp_path / "missing" / "call.wav"
+    with pytest.raises(SystemExit) as error:
+        main(["recording", "abc", "--side", "user", "--output", str(out),
+              "--url", server, "--api-key", "k"])
+    assert error.value.code == 1
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert str(out) in captured.err
+    assert "Traceback" not in captured.err
+    assert not out.exists()
+
+
 def test_room_methods_hit_the_right_routes(monkeypatch):
     c = VoxwireClient("https://v.example.com", api_key="k")
     calls = []
