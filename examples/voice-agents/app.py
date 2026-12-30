@@ -22,7 +22,7 @@ VOXWIRE_URL = os.getenv("VOXWIRE_URL", "http://localhost:8000")
 PUBLIC_URL = os.getenv("EXAMPLE_PUBLIC_URL", "http://host.docker.internal:5050")
 SECRET = os.getenv("VOXWIRE_SECRET", "")  # same value as the server's, to verify webhook signatures
 vx = VoxwireClient(VOXWIRE_URL, api_key=os.getenv("VOXWIRE_API_KEY"))
-HERE, SDK = Path(__file__).parent, Path(__file__).parents[2] / "js" / "src"
+HERE, SDK = Path(__file__).parent, Path(__file__).resolve().parents[2] / "js" / "src"
 
 AGENTS = {
     "support": {"system_prompt": "You are a friendly support agent for Acme Cloud. Keep answers to two sentences."},
@@ -47,7 +47,9 @@ BOOKINGS = []
 class Handler(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         if path.startswith("/sdk/"):  # serve the SDK from the repo so this works before `npm i voxwire`
-            return str(SDK / path.removeprefix("/sdk/"))
+            file = (SDK / path.removeprefix("/sdk/")).resolve()
+            if file.is_relative_to(SDK):  # "/sdk/../../.env" must not leave the folder
+                return str(file)
         return str(HERE / "index.html")
 
     def _json(self, code, obj):
