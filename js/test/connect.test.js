@@ -113,6 +113,33 @@ test('transcript and recording messages become events', async () => {
   ]);
 });
 
+test('a failed RTCPeerConnection releases the microphone', async () => {
+  const stream = new FakeStream();
+  const err = new Error('bad peer connection');
+  class ThrowingPC { constructor() { throw err; } }
+  const p = connect('ws://x/s', { ...env({ RTCPeerConnection: ThrowingPC }), getUserMedia: async () => stream });
+  await assert.rejects(p, e => e === err);
+  assert.equal(stream.tracks[0].stopped, true);
+});
+
+test('a failed WebSocket closes the peer connection and releases the microphone', async () => {
+  const stream = new FakeStream();
+  const err = new Error('bad signaling url');
+  class ThrowingWS { constructor() { throw err; } }
+  const p = connect('ws://x/s', { ...env({ WebSocket: ThrowingWS }), getUserMedia: async () => stream });
+  await assert.rejects(p, e => e === err);
+  assert.equal(FakePC.last.closed, true);
+  assert.equal(stream.tracks[0].stopped, true);
+});
+
+test('a caller-provided stream is not stopped when connect setup fails', async () => {
+  const stream = new FakeStream();
+  class ThrowingWS { constructor() { throw new Error('bad signaling url'); } }
+  const p = connect('ws://x/s', { ...env({ WebSocket: ThrowingWS }), stream });
+  await assert.rejects(p, /bad signaling url/);
+  assert.equal(stream.tracks[0].stopped, false);
+});
+
 test('opts.token goes in the first message, not the URL', async () => {
   const p = connect('ws://x/ws/signaling/s1', { ...env(), token: 'tok' });
   await tick();

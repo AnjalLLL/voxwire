@@ -84,8 +84,16 @@ export function connect(signalingUrl, opts = {}) {
   return (async () => {
     const ownStream = !opts.stream;
     const localStream = opts.stream || await env.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-    const pc = new env.RTCPeerConnection({ iceServers: opts.iceServers?.length ? opts.iceServers : DEFAULT_ICE });
-    const ws = new env.WebSocket(signalingUrl);
+    let pc, ws;
+    try {
+      pc = new env.RTCPeerConnection({ iceServers: opts.iceServers?.length ? opts.iceServers : DEFAULT_ICE });
+      ws = new env.WebSocket(signalingUrl);
+    } catch (e) {
+      // Release the microphone if the connection cannot be set up.
+      try { pc?.close(); } catch {}
+      if (ownStream) localStream.getTracks().forEach(t => t.stop());
+      throw e;
+    }
     const call = new Call(ws, pc, localStream);
     call._ownStream = ownStream;
 
