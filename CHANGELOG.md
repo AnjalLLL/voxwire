@@ -5,6 +5,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Added
+- Python CLI: `calls` and `usage` accept repeatable `--metadata KEY=VALUE` filters.
 - The Python client has `call(to, system_prompt=None, **options)`, which starts an outbound phone call through `POST /api/call`.
 
 ## [0.7.0] - 2026-12-28
