@@ -9,9 +9,6 @@ class Settings(BaseSettings):
     PION_GRPC_URL: str = "localhost:50051"  # comma-separated for several SFUs; each room or call is pinned to one
     SFU_TIMEOUT_SECONDS: float = 5.0
 
-    ELEVENLABS_API_KEY: Optional[str] = None
-    ELEVENLABS_VOICE_ID: str = "21m00Tcm4TlvDq8ikWAM"
-
     STUN_SERVER: str = "stun:stun.l.google.com:19302"
     TURN_ENABLED: bool = False
     TURN_URL: str = ""

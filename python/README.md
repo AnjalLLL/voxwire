@@ -33,6 +33,6 @@ voxwire transcript <session_id>       # a call's transcript
 
 For `health`, `session`, `calls`, `usage`, and `transcript`, the CLI reads `VOXWIRE_URL` and `VOXWIRE_API_KEY` when the corresponding flags are omitted. An unset or empty `VOXWIRE_URL` falls back to `http://localhost:8000`. Explicit `--url` and `--api-key` flags take precedence, including empty values. `VOXWIRE_API_KEYS` configures the server and is not used as a client default.
 
-The server reads its settings from environment variables or a `.env` file: `GEMINI_API_KEY`, `GEMINI_MODEL`, `PION_GRPC_URL`, `VOXWIRE_API_KEYS`, `VOXWIRE_SECRET`, `MAX_CONCURRENT_CALLS`, `MAX_CALL_SECONDS`, `SILENCE_TIMEOUT_SECONDS`, `STUN_SERVER`, `TURN_*`, `ELEVENLABS_*`. It needs the Voxwire SFU running next to it. The simplest way to get both is the [Docker deployment](https://github.com/AnjalLLL/voxwire#quickstart-self-host).
+The server reads its settings from environment variables or a `.env` file: `GEMINI_API_KEY`, `GEMINI_MODEL`, `PION_GRPC_URL`, `VOXWIRE_API_KEYS`, `VOXWIRE_SECRET`, `MAX_CONCURRENT_CALLS`, `MAX_CALL_SECONDS`, `SILENCE_TIMEOUT_SECONDS`, `STUN_SERVER`, `TURN_*`. It needs the Voxwire SFU running next to it. The simplest way to get both is the [Docker deployment](https://github.com/AnjalLLL/voxwire#quickstart-self-host).
 
 License: Apache-2.0

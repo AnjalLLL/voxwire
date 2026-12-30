@@ -29,5 +29,7 @@ curl -X POST https://voice.example.com/api/call \
 
 The body takes every field `POST /api/session` takes (tools, webhooks, record…) plus `to` in E.164 format.
 
+From Python, `VoxwireClient(...).call("+15551234567", "Remind the patient about tomorrow 10:00.")` sends the same request. It takes the same options as `create_session`, and the answer has no `signaling_url`, because no browser joins a phone call.
+
 !!! note
     Phone audio is 8 kHz μ-law, so voices sound like a phone line. When you interrupt the AI, barge-in now stops audio Twilio has already buffered, so playback cuts off right away.

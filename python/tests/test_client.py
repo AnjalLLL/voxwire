@@ -24,6 +24,13 @@ class _Handler(BaseHTTPRequestHandler):
             assert self.headers["Authorization"] == "Bearer k"
             self._send(200, {"session_id": "abc", "status": "ended",
                              "transcript": [{"role": "user", "text": "hi", "t": 1.0}], "path": self.path})
+        elif self.path == "/api/session/abc/recording/user":
+            assert self.headers["Authorization"] == "Bearer k"
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"RIFF\x00\x01WAVE")  # not JSON
+        elif self.path.startswith("/api/session/abc/recording/"):
+            self._send(404, {"detail": "no recording"})
         else:
             self._send(500, {"detail": "boom"})
 
@@ -59,6 +66,23 @@ def test_errors_raise(server):
     assert e.value.status is None and e.value.retryable
 
 
+def test_call_posts_to_the_call_route_without_a_signaling_url(monkeypatch):
+    vx = VoxwireClient("http://v.example.com", api_key="k")
+    sent = []
+
+    def fake(method, path, body=None, raw=False):
+        sent.append((method, path, body))
+        return {"session_id": "s1", "status": "waiting"}
+
+    monkeypatch.setattr(vx, "_request", fake)
+    out = vx.call("+15551234567", "Remind the patient.", record=True, metadata={"patient": "p1"})
+    assert sent == [("POST", "/api/call", {"to": "+15551234567", "system_prompt": "Remind the patient.",
+                                           "record": True, "metadata": {"patient": "p1"}})]
+    assert out == {"session_id": "s1", "status": "waiting"}  # no signaling_url
+    vx.call("+15551234567")
+    assert sent[-1][2] == {"to": "+15551234567", "system_prompt": None}
+
+
 def test_https_maps_to_wss():
     assert VoxwireClient("https://x.io/").signaling_url("1") == "wss://x.io/ws/signaling/1"
 
@@ -90,6 +114,30 @@ def test_get_transcript_and_cli(server, capsys):
     assert out["transcript"] == [{"role": "user", "text": "hi", "t": 1.0}]
     main(["transcript", "abc", "--url", server, "--api-key", "k"])
     assert json.loads(capsys.readouterr().out)["path"] == "/api/session/abc/transcript"
+
+
+def test_get_recording_returns_the_bytes(server):
+    assert VoxwireClient(server, api_key="k").get_recording("abc", "user") == b"RIFF\x00\x01WAVE"
+
+
+def test_get_recording_errors_still_raise_voxwire_error(server):
+    with pytest.raises(VoxwireError, match="404") as e:
+        VoxwireClient(server, api_key="k").get_recording("abc", "ai")
+    assert e.value.status == 404 and not e.value.retryable
+    with pytest.raises(ValueError):
+        VoxwireClient(server, api_key="k").get_recording("abc", "both")
+
+
+def test_cli_recording_writes_the_file(server, tmp_path, capsys):
+    out = tmp_path / "call.wav"
+    main(["recording", "abc", "--side", "user", "--output", str(out), "--url", server, "--api-key", "k"])
+    assert out.read_bytes() == b"RIFF\x00\x01WAVE"
+    assert str(out) in capsys.readouterr().out
+    with pytest.raises(SystemExit) as e:
+        main(["recording", "abc", "--side", "ai", "--output", str(tmp_path / "x.wav"),
+              "--url", server, "--api-key", "k"])
+    assert e.value.code == 1
+    assert not (tmp_path / "x.wav").exists()  # nothing written for a call with no recording
 
 
 def test_room_methods_hit_the_right_routes(monkeypatch):
