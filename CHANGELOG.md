@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 ### Added
 - The Python client has `get_recording(session_id, side)`, and the CLI has `voxwire recording <session_id> --side user|ai --output call.wav`, to download a call's recording as a WAV file. If the file can't be written, the command prints an error and exits with status 1.
 - REST API: 429 responses from the session rate limit send a `Retry-After` header with the seconds to wait.
@@ -27,6 +29,17 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Fixed
 - JS SDK: release the microphone when `connect()` fails during setup.
+
+### Contributors
+Thank you to the 7 people whose work is in this release:
+
+- [mbogdanov](https://github.com/mbogdanov): `Retry-After`, late `track` listeners, `verify_signature`, transcript times, the npm page and opening calls from the keyboard ([#126](https://github.com/AnjalLLL/voxwire/pull/126), [#127](https://github.com/AnjalLLL/voxwire/pull/127), [#128](https://github.com/AnjalLLL/voxwire/pull/128), [#129](https://github.com/AnjalLLL/voxwire/pull/129), [#130](https://github.com/AnjalLLL/voxwire/pull/130), [#132](https://github.com/AnjalLLL/voxwire/pull/132))
+- [Mehal Srivastava](https://github.com/MeHalogen): recordings and outbound calls in the Python client ([#105](https://github.com/AnjalLLL/voxwire/pull/105), [#106](https://github.com/AnjalLLL/voxwire/pull/106))
+- [Akinwumi Michael](https://github.com/9jaDevo): CLI metadata filters and removing unused code ([#107](https://github.com/AnjalLLL/voxwire/pull/107), [#108](https://github.com/AnjalLLL/voxwire/pull/108))
+- [adarshdesigner-in](https://github.com/adarshdesigner-in): dashboard Waiting filter and speaker names ([#103](https://github.com/AnjalLLL/voxwire/pull/103), [#104](https://github.com/AnjalLLL/voxwire/pull/104))
+- [Chirag Dhunna](https://github.com/chiragdhunna): recording file errors and JSON log tracebacks ([#121](https://github.com/AnjalLLL/voxwire/pull/121), [#122](https://github.com/AnjalLLL/voxwire/pull/122))
+- [Neorocket](https://github.com/Fzufixer): `voxwire end` and REST API docs ([#123](https://github.com/AnjalLLL/voxwire/pull/123), [#124](https://github.com/AnjalLLL/voxwire/pull/124))
+- [Nishan Chaulagain](https://github.com/nishanchx): releasing the microphone when a call fails to start ([#120](https://github.com/AnjalLLL/voxwire/pull/120))
 
 ## [0.7.0] - 2026-12-28
 
