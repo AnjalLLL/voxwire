@@ -139,3 +139,9 @@ test('a caller-provided stream is not stopped when setup throws', async () => {
   await assert.rejects(connect('nope', { ...env({ WebSocket: ThrowingWS }), stream }), /bad url/);
   assert.equal(stream.tracks[0].stopped, false);
 });
+
+test('setup failure rejects with the same error', async () => {
+  const err = new Error('bad url');
+  class WS { constructor() { throw err; } }
+  await assert.rejects(connect('nope', env({ WebSocket: WS })), e => e === err);
+});
