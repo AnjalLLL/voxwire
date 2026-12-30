@@ -11,6 +11,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Dashboard: show each speaker's `identity` label in room transcripts when present (falling back to `AI` / `Caller`).
 - The Python client has `call(to, system_prompt=None, **options)`, which starts an outbound phone call through `POST /api/call`.
 
+### Fixed
+- The recording CLI reports an output file error on stderr and exits with status 1 without a traceback.
+
 ### Removed
 - The unused ElevenLabs TTS stub, its two settings, and the unused float PCM conversion helpers. Old `.env` files with these settings still load.
 
@@ -21,7 +24,6 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - The server's locked dependencies are updated, including google-genai 3.12 (from 2.8), grpcio 1.86 and aiohttp 3.14.5.
 
 ### Fixed
-- The recording CLI reports an output file error on stderr and exits with status 1 without a traceback.
 - Gemini: context added mid-call with `PATCH /api/session/{id}` now reaches the AI. Before, the API answered 200 but Gemini ignored it. The AI looks the context up when a question is about what the user has open or is doing, so an update never starts a reply or cuts one off.
 - `GET /api/sessions` now excludes expired waiting sessions from the active session list.
 - `GET /api/usage` counts only the caller's own active calls in `active_calls` when there is no metadata filter. Before, it counted every active call on the server, so another API key could see the number of calls of the others, and the number changed as soon as a filter was added. The `dev` key (no keys configured) still sees everything.
