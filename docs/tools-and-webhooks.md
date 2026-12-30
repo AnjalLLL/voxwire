@@ -42,11 +42,10 @@ Each event is retried 3 times with backoff. Rooms send their own events (`room.s
 Every tool call and event carries `X-Voxwire-Signature: sha256=<hex>`, an HMAC-SHA256 of the raw body signed with `VOXWIRE_SECRET`:
 
 ```python
-import hashlib, hmac
+from voxwire import verify_signature
 
-def valid(raw_body: bytes, header: str, secret: str) -> bool:
-    expected = "sha256=" + hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, header)
+if not verify_signature(raw_body, request.headers.get("X-Voxwire-Signature", ""), VOXWIRE_SECRET):
+    return 401
 ```
 
 ## Transcripts and recordings

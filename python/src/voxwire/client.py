@@ -3,6 +3,8 @@
 Standard library only, so `from voxwire import VoxwireClient` works in any app
 without pulling the server's dependencies into the request path.
 """
+import hashlib
+import hmac
 import json
 import urllib.error
 import urllib.request
@@ -21,6 +23,20 @@ class VoxwireError(Exception):
         super().__init__(message)
         self.status = status
         self.retryable = status is None or status == 429 or status >= 500
+
+
+def verify_signature(body: bytes, header: str, secret: str) -> bool:
+    """Check an `X-Voxwire-Signature` header against the raw request body and shared secret.
+
+    Returns False for a missing, empty or non-ASCII header instead of raising.
+    """
+    if not isinstance(header, str) or not header:
+        return False
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    try:
+        return hmac.compare_digest(expected.encode("ascii"), header.encode("ascii"))
+    except (UnicodeEncodeError, TypeError):
+        return False
 
 
 def _meta_query(metadata: Optional[dict]) -> str:

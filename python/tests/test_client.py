@@ -167,3 +167,19 @@ def test_room_methods_hit_the_right_routes(monkeypatch):
         ("POST", "/api/room/r1/agent"), ("DELETE", "/api/room/r1/agent"), ("DELETE", "/api/room/r1"),
         ("PATCH", "/api/session/s1")]
     assert calls[2][2] == {"identity": "u1", "is_moderator": True}
+
+
+def test_verify_signature_matches_server_signature():
+    from voxwire import verify_signature
+    from voxwire.services import webhooks
+
+    body = b'{"event":"call.ended"}'
+    secret = webhooks.SECRET.decode()
+    header = webhooks.sign(body)
+
+    assert verify_signature(body, header, secret) is True
+    assert verify_signature(body + b" ", header, secret) is False
+    assert verify_signature(body, header, "other") is False
+    assert verify_signature(body, "", secret) is False
+    assert verify_signature(body, "sha256=\u00e9", secret) is False
+    assert verify_signature(body, "sha256=nothex", secret) is False

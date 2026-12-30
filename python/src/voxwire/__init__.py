@@ -2,6 +2,6 @@
 
 __version__ = "0.7.0"
 
-from voxwire.client import VoxwireClient, VoxwireError
+from voxwire.client import VoxwireClient, VoxwireError, verify_signature
 
-__all__ = ["VoxwireClient", "VoxwireError", "__version__"]
+__all__ = ["VoxwireClient", "VoxwireError", "verify_signature", "__version__"]
