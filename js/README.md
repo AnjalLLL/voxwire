@@ -32,9 +32,7 @@ import { joinRoom } from 'voxwire';
 
 const { signaling_url, token, ice_servers } = await fetch('/room-pass', { method: 'POST' }).then(r => r.json());
 
-const room = await joinRoom(signaling_url, { token, iceServers: ice_servers });
-const audio = document.querySelector('audio');
-room.on('track', ({ identity, track }) => {});   // one track per speaker; already-arrived tracks replay
+const room = await joinRoom(signaling_url, { token, iceServers: ice_servers, playAudio: true }); // plays everyone's audio
 room.on('participant_joined', p => console.log('joined:', p.identity));
 room.on('disconnected', ({ reason }) => console.log('left:', reason));
 
