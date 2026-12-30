@@ -131,7 +131,11 @@
   }
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
   const fmtTime = t => t ? new Date(t * 1000).toLocaleString() : '–';
-  const fmtDur = s => s ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : '–';
+  const fmtDur = s => {
+    if (!s) return '–';
+    const total = Math.round(s);
+    return `${Math.floor(total / 60)}m ${total % 60}s`;
+  };
   // Seconds into a call -> m:ss (minutes keep counting past an hour, e.g. 62:05).
   const fmtOffset = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
