@@ -121,3 +121,21 @@ test('opts.token goes in the first message, not the URL', async () => {
   FakePC.last.setIce('connected');
   (await p).hangup();
 });
+
+class ThrowingPC { constructor() { throw new Error('bad ice config'); } }
+class ThrowingWS { constructor() { throw new Error('bad url'); } }
+
+test('own mic is released when setup throws', async () => {
+  for (const [override, error] of [[{ RTCPeerConnection: ThrowingPC }, /bad ice config/], [{ WebSocket: ThrowingWS }, /bad url/]]) {
+    const stream = new FakeStream();
+    await assert.rejects(connect('nope', env({ ...override, getUserMedia: async () => stream })), error);
+    assert.equal(stream.tracks[0].stopped, true);
+  }
+  assert.equal(FakePC.last.closed, true, 'peer connection is closed');
+});
+
+test('a caller-provided stream is not stopped when setup throws', async () => {
+  const stream = new FakeStream();
+  await assert.rejects(connect('nope', { ...env({ WebSocket: ThrowingWS }), stream }), /bad url/);
+  assert.equal(stream.tracks[0].stopped, false);
+});

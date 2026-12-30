@@ -14,6 +14,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ### Removed
 - The unused ElevenLabs TTS stub, its two settings, and the unused float PCM conversion helpers. Old `.env` files with these settings still load.
 
+### Fixed
+- JS SDK: release the microphone when `connect()` fails during setup.
+
 ## [0.7.0] - 2026-12-28
 
 ### Changed
