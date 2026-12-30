@@ -52,6 +52,7 @@
   .muted { color: var(--muted); }
   .err { color: var(--danger); }
   .turn { margin: 8px 0; }
+  .turn .time { margin-right: 6px; font-variant-numeric: tabular-nums; }
   .turn b { color: var(--muted); font-weight: 500; margin-right: 6px; }
   audio { width: 100%; margin-top: 8px; }
   @media (max-width: 720px) {
@@ -129,6 +130,8 @@
   const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
   const fmtTime = t => t ? new Date(t * 1000).toLocaleString() : '–';
   const fmtDur = s => s ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s` : '–';
+  // Seconds into a call -> m:ss (minutes keep counting past an hour, e.g. 62:05).
+  const fmtOffset = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
   // /api/usage lists only the days that had calls. Chart every one of the last `days` days, oldest first and
   // today on the right, so a single busy day doesn't fill the whole card. Days are UTC dates, as the server's are.
@@ -198,7 +201,9 @@
       if (mine !== latest) return;  
       $('dMeta').textContent = JSON.stringify(s.metadata || {});
       $('dTranscript').replaceChildren(...(t.transcript.length ? t.transcript.map(x => {
-        const p = el('p', null, 'turn'); p.append(el('b', x.identity || (x.role === 'ai' ? 'AI' : 'Caller')), x.text); return p;
+        const p = el('p', null, 'turn');
+        if (typeof x.t === 'number' && Number.isFinite(x.t)) p.append(el('span', fmtOffset(x.t), 'muted time'), ' ');
+        p.append(el('b', x.identity || (x.role === 'ai' ? 'AI' : 'Caller')), x.text); return p;
       }) : [el('p', 'No transcript.', 'muted')]));
     } catch (e) {
       if (mine !== latest) return;

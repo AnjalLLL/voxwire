@@ -9,6 +9,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Dashboard: add a `Waiting` option to the Status filter so sessions created but not yet joined can be filtered directly.
 - Python CLI: `calls` and `usage` accept repeatable `--metadata KEY=VALUE` filters.
 - Dashboard: show each speaker's `identity` label in room transcripts when present (falling back to `AI` / `Caller`).
+- Dashboard: show the time of each transcript line as `m:ss` before the speaker, when the transcript has a `t` value.
 - The Python client has `call(to, system_prompt=None, **options)`, which starts an outbound phone call through `POST /api/call`.
 
 ### Removed
