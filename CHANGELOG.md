@@ -11,6 +11,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Dashboard: show each speaker's `identity` label in room transcripts when present (falling back to `AI` / `Caller`).
 - The Python client has `call(to, system_prompt=None, **options)`, which starts an outbound phone call through `POST /api/call`.
 
+### Changed
+- The REST API reference now documents the defaults and bounds for `limit` on `/api/sessions` and `days` on `/api/usage`.
+
 ### Removed
 - The unused ElevenLabs TTS stub, its two settings, and the unused float PCM conversion helpers. Old `.env` files with these settings still load.
 
