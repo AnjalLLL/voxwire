@@ -8,21 +8,20 @@ from voxwire import VoxwireError
 
 
 def _argv(command, *rest):
-    # transcript takes a positional session id; the other commands do not
-    return [command] + (["abc"] if command == "transcript" else []) + list(rest)
+    return [command] + (["abc"] if command in ("transcript", "end") else []) + list(rest)
 
 
 @pytest.fixture
 def client_factory(monkeypatch):
     client = Mock()
-    for name in ("health", "create_session", "list_sessions", "usage", "get_transcript"):
+    for name in ("health", "create_session", "list_sessions", "usage", "get_transcript", "end_session"):
         getattr(client, name).return_value = {}
     factory = Mock(return_value=client)
     monkeypatch.setattr(cli, "VoxwireClient", factory)
     return factory
 
 
-@pytest.mark.parametrize("command", ["health", "session", "calls", "usage", "transcript"])
+@pytest.mark.parametrize("command", ["health", "session", "calls", "usage", "transcript", "end"])
 @pytest.mark.parametrize("url", [None, ""])
 def test_cli_fallback(monkeypatch, client_factory, command, url):
     if url is None:
@@ -35,7 +34,7 @@ def test_cli_fallback(monkeypatch, client_factory, command, url):
     client_factory.assert_called_once_with("http://localhost:8000", api_key=None)
 
 
-@pytest.mark.parametrize("command", ["health", "session", "calls", "usage", "transcript"])
+@pytest.mark.parametrize("command", ["health", "session", "calls", "usage", "transcript", "end"])
 def test_cli_env_and_flag_precedence(monkeypatch, client_factory, command):
     monkeypatch.setenv("VOXWIRE_URL", "https://env.example")
     monkeypatch.setenv("VOXWIRE_API_KEY", "env-key")
@@ -49,7 +48,7 @@ def test_cli_env_and_flag_precedence(monkeypatch, client_factory, command):
     client_factory.assert_called_once_with("", api_key="")
 
 
-@pytest.mark.parametrize("command", ["health", "session", "calls", "usage", "transcript"])
+@pytest.mark.parametrize("command", ["health", "session", "calls", "usage", "transcript", "end"])
 def test_help_does_not_show_api_key(monkeypatch, capsys, command):
     monkeypatch.setenv("VOXWIRE_API_KEY", "secret-value")
     with pytest.raises(SystemExit) as exc:
@@ -64,6 +63,7 @@ def test_help_does_not_show_api_key(monkeypatch, capsys, command):
     ("calls", "list_sessions"),
     ("usage", "usage"),
     ("transcript", "get_transcript"),
+    ("end", "end_session"),
 ])
 @pytest.mark.parametrize("message,status", [("cannot reach server: connection refused", None),
                                             ("GET /api request failed: 503 unavailable", 503)])
@@ -83,6 +83,7 @@ def test_cli_client_error(client_factory, capsys, command, method, message, stat
     ("calls", "list_sessions"),
     ("usage", "usage"),
     ("transcript", "get_transcript"),
+    ("end", "end_session"),
 ])
 def test_cli_client_success(client_factory, capsys, command, method):
     response = {"status": "ok"}
@@ -91,6 +92,18 @@ def test_cli_client_success(client_factory, capsys, command, method):
     output = capsys.readouterr()
     assert output.out == json.dumps(response, indent=2) + "\n"
     assert output.err == ""
+
+
+def test_end_passes_session_id(client_factory):
+    cli.main(["end", "call-42"])
+    client_factory.return_value.end_session.assert_called_once_with("call-42")
+
+
+def test_end_requires_session_id(client_factory):
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["end"])
+    assert exc.value.code == 2
+    client_factory.assert_not_called()
 
 
 @pytest.mark.parametrize("command,method,option,number", [
