@@ -28,16 +28,17 @@ def main(argv=None):
         "health": "check a running server",
         "session": "create a call",
         "calls": "list active and recent calls",
+        "rooms": "list active rooms",
         "usage": "show call and minute totals",
         "transcript": "fetch a call's transcript",
         "end": "end a live call",
         "recording": "download a call's recording as a WAV file",
     }
-    for name in ("health", "session", "calls", "usage", "transcript", "end", "recording"):
+    for name in ("health", "session", "calls", "rooms", "usage", "transcript", "end", "recording"):
         p = sub.add_parser(name, help=helps[name])
         p.add_argument("--url", default=os.environ.get("VOXWIRE_URL") or "http://localhost:8000")
         p.add_argument("--api-key", default=os.environ.get("VOXWIRE_API_KEY"))
-        if name in ("calls", "usage"):
+        if name in ("calls", "rooms", "usage"):
             p.add_argument("--metadata", action="append", type=_metadata_pair, metavar="KEY=VALUE",
                            help="filter by metadata (repeatable)")
         if name == "session":
@@ -75,6 +76,8 @@ def main(argv=None):
             out = client.health()
         elif args.cmd == "calls":
             out = client.list_sessions(args.limit, metadata=dict(args.metadata) if args.metadata else None)
+        elif args.cmd == "rooms":
+            out = client.list_rooms(metadata=dict(args.metadata) if args.metadata else None)
         elif args.cmd == "usage":
             out = client.usage(args.days, metadata=dict(args.metadata) if args.metadata else None)
         elif args.cmd == "transcript":
