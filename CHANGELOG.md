@@ -4,9 +4,6 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
-### Fixed
-- Python client: timeouts waiting for a response or reading the body, dropped or truncated connections (`IncompleteRead`, `BadStatusLine`, `OSError`), and non-JSON responses (such as a proxy login page) now raise `VoxwireError` instead of raw stdlib exceptions. Timeouts and incomplete/dropped responses have `status=None` (`retryable=True`) and omit raw response bytes; non-JSON responses keep the HTTP status (`retryable=False` for 2xx) and omit the response body. Errors reading an HTTP error response body keep the original HTTP status and close the response.
-
 ### Security
 - The `voice-agents` example served any file it could read, such as `.env`, to anyone who could reach its port. It now serves only the SDK folder. The server and the published packages were not affected. If you ran the example on a shared network, replace the keys on that machine.
 
