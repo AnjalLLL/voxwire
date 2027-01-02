@@ -5,6 +5,7 @@ without pulling the server's dependencies into the request path.
 """
 import hashlib
 import hmac
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -58,12 +59,30 @@ class VoxwireClient:
             req.add_header("Authorization", f"Bearer {self.api_key}")
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                status = resp.status
                 content = resp.read()
-                return content if raw else json.loads(content or b"{}")
         except urllib.error.HTTPError as e:
-            raise VoxwireError(f"{method} {path} failed: {e.code} {e.read().decode(errors='replace')}", e.code) from e
+            try:
+                detail = e.read().decode(errors="replace")
+            except (TimeoutError, http.client.IncompleteRead, http.client.BadStatusLine, OSError):
+                detail = ""
+            finally:
+                e.close()
+            raise VoxwireError(f"{method} {path} failed: {e.code} {detail}".rstrip(), e.code) from e
         except urllib.error.URLError as e:
             raise VoxwireError(f"cannot reach {self.base_url}: {e.reason}") from e
+        except TimeoutError as e:
+            raise VoxwireError(f"{method} {path} timed out after {self.timeout}s") from e
+        except (http.client.IncompleteRead, http.client.BadStatusLine, OSError) as e:
+            raise VoxwireError(
+                f"{method} {path} failed: incomplete response ({type(e).__name__})"
+            ) from e
+        if raw:
+            return content
+        try:
+            return json.loads(content or b"{}")
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            raise VoxwireError(f"{method} {path} returned a non-JSON response (HTTP {status})", status) from e
 
     def health(self) -> dict:
         return self._request("GET", "/api/health")

@@ -1,6 +1,8 @@
+import http.client
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import urllib.error
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 
 import pytest
 
@@ -31,6 +33,35 @@ class _Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"RIFF\x00\x01WAVE")  # not JSON
         elif self.path.startswith("/api/session/abc/recording/"):
             self._send(404, {"detail": "no recording"})
+        elif self.path == "/api/session/non-json":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<html><body>proxy login secret-token-marker</body></html>")
+        elif self.path == "/api/session/invalid-utf8":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"<html>caf\xe9</html>")
+        elif self.path == "/api/session/truncated-200":
+            try:
+                self.send_response(200)
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+                self.wfile.write(b'{"partial":')
+                self.wfile.flush()
+            except OSError:
+                pass
+        elif self.path == "/api/session/early-close":
+            self.close_connection = True
+        elif self.path == "/api/session/truncated-500":
+            try:
+                self.send_response(500)
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+                self.wfile.write(b'{"detail":"bo')
+                self.wfile.flush()
+            except OSError:
+                pass
         else:
             self._send(500, {"detail": "boom"})
 
@@ -196,3 +227,69 @@ def test_verify_signature_matches_server_signature():
     assert verify_signature(body, "", secret) is False
     assert verify_signature(body, "sha256=\u00e9", secret) is False
     assert verify_signature(body, "sha256=nothex", secret) is False
+
+
+@pytest.mark.parametrize("mode", ["headers", "partial"])
+def test_timeout_raises_retryable_voxwire_error(mode):
+    release = threading.Event()
+
+    class _StallHandler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if mode == "partial":
+                try:
+                    self.send_response(200)
+                    self.send_header("Content-Length", "100")
+                    self.end_headers()
+                    self.wfile.write(b'{"partial":')
+                    self.wfile.flush()
+                except OSError:
+                    pass
+            release.wait(timeout=5)
+
+        def log_message(self, *a):
+            pass
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), _StallHandler)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(VoxwireError, match="timed out") as e:
+            VoxwireClient(f"http://127.0.0.1:{srv.server_port}", timeout=0.2).health()
+        assert e.value.status is None and e.value.retryable
+        assert isinstance(e.value.__cause__, TimeoutError)
+    finally:
+        release.set()
+        srv.shutdown()
+        srv.server_close()
+
+
+@pytest.mark.parametrize("session_id,cause_type", [
+    ("non-json", json.JSONDecodeError),
+    ("invalid-utf8", UnicodeDecodeError),
+])
+def test_non_json_response_raises_voxwire_error(server, session_id, cause_type):
+    with pytest.raises(VoxwireError, match="non-JSON") as e:
+        VoxwireClient(server).get_session(session_id)
+    assert e.value.status == 200 and not e.value.retryable
+    assert isinstance(e.value.__cause__, cause_type)
+    assert "<html>" not in str(e.value)
+    assert "proxy login" not in str(e.value) and "secret-token-marker" not in str(e.value)
+
+
+@pytest.mark.parametrize("session_id,cause_type", [
+    ("truncated-200", http.client.IncompleteRead),
+    ("early-close", http.client.RemoteDisconnected),
+])
+def test_incomplete_response_raises_retryable_voxwire_error(server, session_id, cause_type):
+    with pytest.raises(VoxwireError, match="incomplete response") as e:
+        VoxwireClient(server).get_session(session_id)
+    assert e.value.status is None and e.value.retryable
+    assert isinstance(e.value.__cause__, cause_type)
+
+
+def test_http_500_partial_body_preserves_status_and_retryable(server):
+    with pytest.raises(VoxwireError) as e:
+        VoxwireClient(server).get_session("truncated-500")
+    assert str(e.value) == "GET /api/session/truncated-500 failed: 500"
+    assert e.value.status == 500 and e.value.retryable
+    assert isinstance(e.value.__cause__, urllib.error.HTTPError)
